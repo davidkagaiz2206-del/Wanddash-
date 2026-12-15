@@ -81,6 +81,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String battery() {
+            android.content.Intent b = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (b == null) return "{}";
+            int level = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+            int status = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+            boolean charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+            int pct = scale > 0 ? Math.round(level * 100f / scale) : level;
+            return "{\"pct\":" + pct + ",\"charging\":" + charging + "}";
+        }
+
+        @JavascriptInterface
         public boolean blePermission() {
             if (Build.VERSION.SDK_INT < 23) return true;
             String[] perms = Build.VERSION.SDK_INT >= 31

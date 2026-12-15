@@ -162,6 +162,14 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
   background:linear-gradient(120deg,rgba(61,230,255,.18),rgba(139,108,255,.22));border:1px solid rgba(61,230,255,.45);box-shadow:0 0 30px -10px var(--cyan)}
 .update.show{display:block}
 .update small{display:block;font-family:JB;font-size:11px;letter-spacing:1.5px;color:var(--cyan);margin-bottom:4px}
+.batt{position:fixed;top:22px;right:30px;z-index:5;display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:12px;
+  font-family:JB;font-size:14px;letter-spacing:.5px;background:rgba(10,16,34,.75);border:1px solid var(--edge);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.batt .cell{width:26px;height:13px;border:1.5px solid currentColor;border-radius:3px;position:relative;padding:1.5px;color:var(--dim)}
+.batt .cell::after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:5px;border-radius:0 1px 1px 0;background:currentColor}
+.batt .fill{height:100%;border-radius:1px;background:var(--cyan);box-shadow:0 0 6px var(--cyan)}
+.batt.low .fill{background:var(--err);box-shadow:0 0 6px var(--err)}
+.batt.low{color:var(--err)}
+.batt .bolt{color:var(--cyan);font-size:13px}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
   border:1px solid rgba(255,107,129,.4);padding:14px 22px;border-radius:14px;font-size:16px;transition:transform .3s;z-index:30;max-width:80%}
 .toast.show{transform:translateX(-50%) translateY(0)}
@@ -261,6 +269,7 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="batt" id="batt" style="display:none"><span class="bolt" id="bolt"></span><div class="cell"><div class="fill" id="bfill"></div></div><span id="bpct"></span></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -683,6 +692,16 @@ async function loadWeather(){
   } catch(e){ /* offline: keep last value */ }
 }
 
+/* ---------- battery ---------- */
+function battery(){
+  let b = null;
+  try { if (N.battery) b = JSON.parse(N.battery()); else if (!window.Native) b = {pct: 87, charging: true}; } catch(e){}
+  if (!b || b.pct == null || b.pct < 0) return;
+  const el = $('#batt'); el.style.display = 'flex'; el.classList.toggle('low', b.pct <= 15 && !b.charging);
+  $('#bpct').textContent = b.pct + '%'; $('#bfill').style.width = Math.max(4, b.pct) + '%';
+  $('#bolt').textContent = b.charging ? '⚡' : '';
+}
+
 /* ---------- updates ---------- */
 let upd = null;
 async function checkUpdate(manual){
@@ -712,6 +731,7 @@ loadCfg(); buildLights(); render(); refreshAll();
 setInterval(pollLocal, 15000);
 setInterval(pollGovee, 60000);
 loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
+battery(); setInterval(battery, 60 * 1000);
 if (window.Native) { setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 3 * 3600 * 1000); }
 </script>
 </body>
