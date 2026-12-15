@@ -135,6 +135,24 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
 .gv:first-child{border-top:0}
 .gv .sku{font-family:JB;font-size:12px;color:var(--faint);letter-spacing:1px}
 .gv.hidden input{opacity:.45}
+.scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.scene{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:var(--r);text-align:left;transition:all .3s;position:relative;overflow:hidden}
+.scene .si{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:none;background:rgba(120,160,255,.08);border:1px solid rgba(130,170,255,.12);color:var(--violet)}
+.scene .si svg{width:26px;height:26px}
+.scene .sn{font-size:20px;font-weight:500}
+.scene .sc{font-family:JB;font-size:12px;letter-spacing:1.4px;color:var(--faint);margin-top:4px}
+.scene.on{border-color:rgba(139,108,255,.6);box-shadow:0 14px 44px -18px var(--violet),inset 0 0 0 1px rgba(139,108,255,.2);
+  background:linear-gradient(120deg,rgba(139,108,255,.16),rgba(61,230,255,.06))}
+.scene.on .si{background:linear-gradient(135deg,var(--violet),var(--cyan));color:#06101E;border-color:transparent;box-shadow:0 0 24px -2px var(--violet)}
+.scene.on .sc{color:var(--violet)}
+.scene.part .sc{color:var(--cyan)}
+.scene:active{transform:scale(.98)}
+.grp{border-top:1px solid rgba(130,170,255,.08);padding:14px 0}
+.grp:first-child{border-top:0;padding-top:0}
+.grp .head{display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 14px;border-radius:12px;font-size:15px;background:rgba(120,160,255,.06);border:1px solid var(--edge);color:var(--dim)}
+.chip.on{background:rgba(139,108,255,.2);border-color:rgba(139,108,255,.6);color:var(--text)}
 .chk{width:60px;height:34px;border-radius:17px;background:rgba(120,160,255,.10);border:1px solid var(--edge);position:relative;flex:none}
 .chk::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#8C97B2;transition:transform .2s}
 .chk.on{background:linear-gradient(90deg,var(--cyan),var(--violet));border-color:transparent}
@@ -184,6 +202,13 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
       <p id="appver">Version wird geprüft ...</p>
       <button class="add" id="updcheck">↻ Nach Updates suchen</button>
       <div class="hint" id="updhint"></div>
+    </div>
+
+    <div class="card glass">
+      <h2>Szenen</h2>
+      <p>Ein Knopf schaltet mehrere Geräte zusammen. Tipp auf die Geräte, die dazugehören sollen. Sind schon welche an, macht der Knopf erst alle an, beim nächsten Tippen alle aus.</p>
+      <div id="grpList"></div>
+      <button class="add" id="grpAdd">+ Szene hinzufügen</button>
     </div>
 
     <div class="card glass">
@@ -264,7 +289,7 @@ const call = (action, args = {}) => new Promise((res, rej) => {
 
 let cfg = {};
 function norm(c){ c.tapo = c.tapo || []; c.tuya = c.tuya || {outlets:[]}; c.tuya.outlets = c.tuya.outlets || [];
-  c.goveeHidden = c.goveeHidden || []; c.ble = c.ble || []; c.goveeNames = c.goveeNames || {}; return c; }
+  c.goveeHidden = c.goveeHidden || []; c.ble = c.ble || []; c.groups = c.groups || null; c.goveeNames = c.goveeNames || {}; return c; }
 function loadCfg(){ try { cfg = JSON.parse(N.getConfig() || '{}'); } catch(e){ cfg = {}; } norm(cfg); }
 function saveCfg(){ N.saveConfig(JSON.stringify(cfg)); }
 
@@ -307,9 +332,48 @@ function render(){
     m.innerHTML = '<div class="empty">Noch keine Geräte eingerichtet. Trag in den Einstellungen deinen Govee API Key, deine Tapo Steckdosen und die Steckdosenleiste ein.<br><button class="bigbtn glass" onclick="openSettings()">Einstellungen öffnen</button></div>';
     stats(); return;
   }
-  if (lights.length){ const g = group('01', 'LICHT', true); lights.forEach(l => g.appendChild(lightTile(l))); m.appendChild(g.parentNode); }
-  if (socks.length){ const g = group(lights.length ? '02' : '01', 'STECKDOSEN'); socks.forEach(s => g.appendChild(sockTile(s))); m.appendChild(g.parentNode); }
+  seedGroups();
+  let nr = 1; const pad = n => String(n).padStart(2, '0');
+  const groups = (cfg.groups || []).filter(g => g.members.length);
+  if (groups.length){ const sec = document.createElement('section'); sec.className = 'group';
+    sec.innerHTML = '<h2><em>'+pad(nr++)+'</em>SZENEN</h2><div class="scenes"></div>'; const box = sec.querySelector('.scenes');
+    groups.forEach(g => box.appendChild(sceneTile(g))); m.appendChild(sec); }
+  if (lights.length){ const g = group(pad(nr++), 'LICHT', true); lights.forEach(l => g.appendChild(lightTile(l))); m.appendChild(g.parentNode); }
+  if (socks.length){ const g = group(pad(nr++), 'STECKDOSEN'); socks.forEach(s => g.appendChild(sockTile(s))); m.appendChild(g.parentNode); }
   stats();
+}
+const SCENE_ICON = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>',
+  desk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h20"/><path d="M4 10v10M20 10v10"/><path d="M14 10V6l4-3"/><path d="M16 3.5 19 7"/></svg>',
+  star:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>'
+};
+function allDevices(){ return [...lights, ...sockets()]; }
+function groupMembers(g){ const all = allDevices(); return g.members.map(k => all.find(d => d.key === k)).filter(Boolean); }
+function seedGroups(){
+  if (cfg.groups) return;
+  if (cfg.goveeKey && !cfg.goveeCache) return;
+  const all = allDevices(); if (!all.length) return;
+  const pick = words => all.filter(d => words.some(w => d.name.toLowerCase().includes(w))).map(d => d.key);
+  cfg.groups = [
+    {name:'Zimmer', icon:'home', members: pick(['decke', 'tür', 'tuer', 'wand'])},
+    {name:'Arbeitsplatz', icon:'desk', members: pick(['löt', 'loet', 'skottel', 'tisch', 'sunlu', 'usb'])}
+  ];
+  saveCfg();
+}
+function sceneTile(g){
+  const mem = groupMembers(g); const onN = mem.filter(d => st[d.key]?.on).length;
+  const t = document.createElement('button');
+  t.className = 'scene glass' + (mem.length && onN === mem.length ? ' on' : onN ? ' part' : '');
+  t.innerHTML = '<div class="si">'+(SCENE_ICON[g.icon] || SCENE_ICON.star)+'</div><div><div class="sn"></div><div class="sc"></div></div>';
+  t.querySelector('.sn').textContent = g.name;
+  const n = mem.length + (mem.length === 1 ? ' GERÄT' : ' GERÄTE');
+  t.querySelector('.sc').textContent = onN === mem.length ? 'AN · ' + n : onN ? onN + ' / ' + mem.length + ' AN' : 'AUS · ' + n;
+  t.onclick = () => runScene(g);
+  return t;
+}
+async function runScene(g){
+  const mem = groupMembers(g); const want = mem.some(d => !st[d.key]?.on);
+  await Promise.all(mem.filter(d => !!st[d.key]?.on !== want).map(toggle));
 }
 function group(nr, title, wide){ const d = document.createElement('section'); d.className = 'group';
   d.innerHTML = '<h2><em>'+nr+'</em>'+title+'</h2><div class="grid'+(wide?' wide':'')+'"></div>'; return d.querySelector('.grid'); }
@@ -467,7 +531,8 @@ function openSettings(){
   $('#tuyaVer').value = draft.tuya.version || 'auto';
   $('#wxPlace').value = (draft.weather && draft.weather.q) || 'Schopfloch';
   $('#wxHint').textContent = draft.weather && draft.weather.label ? 'AKTUELL: ' + draft.weather.label.toUpperCase() : ''; $('#goveeHint').textContent = '';
-  renderGovee(); renderBle(); renderLists(); $('#bleHint').textContent = ''; $('#settings').classList.add('show');
+  if (!draft.groups) draft.groups = [];
+  renderGovee(); renderBle(); renderLists(); renderGroups(); $('#bleHint').textContent = ''; $('#settings').classList.add('show');
 }
 function renderGovee(){
   const box = $('#goveeList'); box.innerHTML = '';
@@ -513,6 +578,23 @@ $('#bleScan').onclick = async () => {
     $('#bleHint').textContent = found.length ? found.length + ' GEFUNDEN' : 'NICHTS GEFUNDEN. LED AN? STANDORT AM TABLET AN?';
   } catch(e){ $('#bleHint').textContent = e.message.toUpperCase(); }
 };
+function renderGroups(){
+  const box = $('#grpList'); box.innerHTML = '';
+  const all = allDevices();
+  draft.groups.forEach((g, i) => {
+    const r = document.createElement('div'); r.className = 'grp';
+    r.innerHTML = '<div class="head"><input placeholder="Name"><button class="x">×</button></div><div class="chips"></div>';
+    const inp = r.querySelector('input'); inp.value = g.name; inp.oninput = () => g.name = inp.value;
+    r.querySelector('.x').onclick = () => { draft.groups.splice(i, 1); renderGroups(); };
+    const chips = r.querySelector('.chips');
+    all.forEach(d => { const c = document.createElement('button'); const on = g.members.includes(d.key);
+      c.className = 'chip' + (on ? ' on' : ''); c.textContent = d.name;
+      c.onclick = () => { if (on) g.members = g.members.filter(k => k !== d.key); else g.members.push(d.key); renderGroups(); };
+      chips.appendChild(c); });
+    box.appendChild(r);
+  });
+}
+$('#grpAdd').onclick = () => { draft.groups.push({name:'Neue Szene', icon:'star', members:[]}); renderGroups(); };
 function renderLists(){
   const tl = $('#tapoList'); tl.innerHTML = '';
   draft.tapo.forEach((t, i) => { const r = document.createElement('div'); r.className = 'item';
