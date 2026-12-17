@@ -230,6 +230,30 @@ body.panel-open .rpanel{transform:none}
 .phandle i{width:4px;height:16px;border-radius:2px;background:var(--dim)}
 .phandle:active{background:rgba(61,230,255,.15)}
 body.panel-open .phandle{opacity:0;pointer-events:none}
+.wx,.stat.st-status{cursor:pointer}
+.wx:active,.stat.st-status:active{transform:scale(.98)}
+.ov{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(3,6,14,.65)}
+.ov.show{display:flex}
+.ovp{width:min(980px,92%);max-height:90%;overflow-y:auto;border-radius:26px;padding:26px 30px;background:rgba(12,18,38,.92)}
+.ovp h3{margin:0 0 16px;font-size:24px;font-weight:400;display:flex;justify-content:space-between;align-items:center}
+.ovp h3 button{color:var(--cyan);font-family:JB;font-size:14px;letter-spacing:1.5px;padding:10px 4px}
+.wxchart{width:100%;height:auto;display:block}
+.wxchart text{font-family:JB;font-size:13px;fill:var(--dim)}
+.wxchart .tt{fill:var(--text);font-size:15px}
+.days{display:grid;gap:6px;margin-top:18px}
+.day{display:grid;grid-template-columns:110px 40px 1fr 70px 1fr 70px;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:rgba(120,160,255,.04)}
+.day svg{width:28px;height:28px;color:var(--cyan)}
+.day .dn{font-size:17px}
+.day .dd{font-size:14px;color:var(--dim)}
+.day .lo{font-family:JB;color:var(--dim);text-align:right}
+.day .hi{font-family:JB}
+.day .bar{height:8px;border-radius:4px;background:rgba(120,160,255,.08);position:relative}
+.day .bar i{position:absolute;top:0;bottom:0;border-radius:4px;background:linear-gradient(90deg,#4fb8ff,#ffb547)}
+.day .rn{font-family:JB;font-size:13px;color:#7fb8ff}
+.errrow{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;padding:14px 16px;border-radius:14px;background:rgba(255,107,129,.08);border:1px solid rgba(255,107,129,.25);margin-bottom:10px}
+.errrow i{width:10px;height:10px;border-radius:50%;background:var(--err);box-shadow:0 0 10px var(--err)}
+.errrow b{font-weight:500;font-size:18px}
+.errrow span{font-family:JB;font-size:13px;color:var(--dim)}
 .slot{display:grid;grid-template-columns:1fr 200px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(130,170,255,.08)}
 .slot:first-child{border-top:0}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
@@ -357,6 +381,8 @@ body.panel-open .phandle{opacity:0;pointer-events:none}
     </div>
   </div>
 </div>
+<div class="ov" id="wxov"><div class="ovp glass"><h3><span id="wxovt">Wetter</span><button data-close>FERTIG</button></h3><div id="wxovb">Lade ...</div></div></div>
+<div class="ov" id="stov"><div class="ovp glass" style="width:min(640px,92%)"><h3><span>Status</span><button data-close>FERTIG</button></h3><div id="stovb"></div></div></div>
 <div class="toast" id="toast"></div>
 <div class="batt" id="batt" style="display:none"><span class="bolt" id="bolt"></span><div class="cell"><div class="fill" id="bfill"></div></div><span id="bpct"></span></div>
 
@@ -557,7 +583,7 @@ function stats(){
     '<div class="stat"><span>AKTIV</span><b>'+pad(lOn + sOn)+'</b></div>'+
     '<div class="stat"><span>LICHT</span><b>'+pad(lOn)+'<i> / '+pad(lights.length)+'</i></b></div>'+
     '<div class="stat"><span>STECKDOSEN</span><b>'+pad(sOn)+'<i> / '+pad(socks.length)+'</i></b></div>'+
-    '<div class="stat"><span>STATUS</span><b style="color:'+(errs ? 'var(--err)' : 'var(--cyan)')+'">'+(errs ? errs + ' OFFLINE' : 'OK')+'</b></div>';
+    '<div class="stat st-status"><span>STATUS</span><b style="color:'+(errs ? 'var(--err)' : 'var(--cyan)')+'">'+(errs ? errs + ' OFFLINE' : 'OK')+'</b></div>';
 }
 
 /* ---------- actions ---------- */
@@ -880,7 +906,7 @@ $('#octoTest').onclick = async () => {
       : 'OCTOPRINT OK · DRUCKER NICHT VERBUNDEN (AUS ODER USB)';
   } catch(e){ h.style.color = 'var(--err)'; h.textContent = e.message.toUpperCase(); }
 };
-window.onBack = () => { if ($('#settings').classList.contains('show')) $('#settings').classList.remove('show'); else closeSheet(); };
+window.onBack = () => { const ov = document.querySelector('.ov.show'); if (ov){ ov.classList.remove('show'); return; } if ($('#settings').classList.contains('show')) $('#settings').classList.remove('show'); else closeSheet(); };
 
 /* ---------- weather (Open-Meteo, no key) ---------- */
 const WX_ICON = {
@@ -921,6 +947,67 @@ async function loadWeather(){
       '<div class="d"><b>' + txt + '</b>' + Math.round(r.daily.temperature_2m_max[0]) + '° / ' + Math.round(r.daily.temperature_2m_min[0]) + '°</div>';
   } catch(e){ /* offline: keep last value */ }
 }
+
+/* ---------- weather details (tap on weather) ---------- */
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+async function openWeather(){
+  const ov = $('#wxov'); ov.classList.add('show'); const box = $('#wxovb'); box.textContent = 'Lade ...';
+  try {
+    if (!cfg.weather || !cfg.weather.lat){ cfg.weather = await geocode((cfg.weather && cfg.weather.q) || 'Schopfloch'); saveCfg(); }
+    const w = cfg.weather;
+    const r = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + w.lat + '&longitude=' + w.lon +
+      '&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+      '&timezone=auto&forecast_days=7')).json();
+    $('#wxovt').textContent = 'Wetter · ' + (w.label || w.q);
+    // today 0:00 to 24:00
+    const T = r.hourly.temperature_2m.slice(0, 25), C = r.hourly.weather_code.slice(0, 25), P = r.hourly.precipitation_probability.slice(0, 25), DY = r.hourly.is_day.slice(0, 25);
+    const lo = Math.floor(Math.min(...T)) - 1, hi = Math.ceil(Math.max(...T)) + 1;
+    const X = i => 40 + i * (900 / 24), Y = t => 40 + (hi - t) / (hi - lo || 1) * 120;
+    const line = T.map((t, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(t).toFixed(1)).join(' ');
+    const now = new Date(), nh = now.getHours() + now.getMinutes() / 60;
+    let svg = '<svg class="wxchart" viewBox="0 0 980 250"><defs><linearGradient id="wxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3DE6FF" stop-opacity=".35"/><stop offset="1" stop-color="#3DE6FF" stop-opacity="0"/></linearGradient></defs>';
+    svg += '<path d="' + line + ' L' + X(24) + ' 170 L' + X(0) + ' 170 Z" fill="url(#wxg)"/>';
+    svg += '<path d="' + line + '" fill="none" stroke="#3DE6FF" stroke-width="3" stroke-linejoin="round"/>';
+    svg += '<line x1="' + (40 + nh * 900 / 24) + '" x2="' + (40 + nh * 900 / 24) + '" y1="20" y2="170" stroke="#8B6CFF" stroke-width="2" stroke-dasharray="4 4"/>';
+    for (let i = 0; i <= 24; i += 3){
+      const [ic] = wxInfo(C[i], DY[i]);
+      svg += '<circle cx="' + X(i) + '" cy="' + Y(T[i]) + '" r="4" fill="#3DE6FF"/>';
+      svg += '<text class="tt" x="' + X(i) + '" y="' + (Y(T[i]) - 12) + '" text-anchor="middle">' + Math.round(T[i]) + '°</text>';
+      svg += '<g transform="translate(' + (X(i) - 11) + ',180) scale(.92)" color="#7F8BA6">' + WX_ICON[ic].replace('<svg', '<svg width="24" height="24"') + '</g>';
+      svg += '<text x="' + X(i) + '" y="225" text-anchor="middle">' + String(i % 24).padStart(2, '0') + ':00</text>';
+      if (P[i] >= 20) svg += '<text x="' + X(i) + '" y="244" text-anchor="middle" style="fill:#7fb8ff">' + P[i] + '%</text>';
+    }
+    svg += '</svg>';
+    // next 7 days
+    const d = r.daily, dlo = Math.min(...d.temperature_2m_min), dhi = Math.max(...d.temperature_2m_max), span = (dhi - dlo) || 1;
+    let days = '<div class="lbl">NÄCHSTE 7 TAGE</div><div class="days">';
+    d.time.forEach((t, i) => { const dt = new Date(t + 'T12:00'); const [ic, txt] = wxInfo(d.weather_code[i], 1);
+      const a = (d.temperature_2m_min[i] - dlo) / span * 100, b = (d.temperature_2m_max[i] - dlo) / span * 100;
+      days += '<div class="day"><div><div class="dn">' + (i ? WD[dt.getDay()] : 'Heute') + '</div><div class="dd">' + dt.getDate() + '.' + (dt.getMonth() + 1) + '.</div></div>' + WX_ICON[ic] +
+        '<div class="dd">' + txt + (d.precipitation_probability_max[i] >= 20 ? ' <span class="rn">' + d.precipitation_probability_max[i] + '%</span>' : '') + '</div>' +
+        '<div class="lo">' + Math.round(d.temperature_2m_min[i]) + '°</div><div class="bar"><i style="left:' + a + '%;right:' + (100 - b) + '%"></i></div><div class="hi">' + Math.round(d.temperature_2m_max[i]) + '°</div></div>'; });
+    days += '</div>';
+    box.innerHTML = '<div class="lbl" style="margin-top:0">HEUTE, 0 BIS 24 UHR</div>' + svg + days;
+  } catch(e){ box.textContent = 'Wetter konnte nicht geladen werden. Ist das Tablet online?'; }
+}
+$('#wx').onclick = openWeather;
+
+/* ---------- status details (tap on STATUS) ---------- */
+function openStatus(){
+  const rows = [];
+  [...lights, ...sockets()].forEach(d => { const s = st[d.key]; if (s && s.err) rows.push([d.name, s.err,
+    d.kind === 'tapo' ? 'Tapo · ' + d.ip : d.kind === 'tuya' ? 'Steckdosenleiste · Dose ' + d.dp : d.kind === 'ble' ? 'Bluetooth LED' : 'Govee']); });
+  if (cfg.octo && cfg.octo.url && typeof pr !== 'undefined' && pr.err) rows.push(['3D-Drucker (OctoPrint)', pr.err, cfg.octo.url]);
+  const box = $('#stovb'); box.innerHTML = '';
+  if (!rows.length){ box.innerHTML = '<div class="empty" style="margin:6px 0 10px">Alles OK, alle Geräte antworten.</div>'; }
+  rows.forEach(([n, e, w]) => { const r = document.createElement('div'); r.className = 'errrow';
+    r.innerHTML = '<i></i><div><b></b><br><span></span></div><span class="e"></span>';
+    r.querySelector('b').textContent = n; r.querySelector('div span').textContent = w; r.querySelector('.e').textContent = e.toUpperCase(); box.appendChild(r); });
+  if (lastTuyaErr && rows.some(r => r[2].startsWith('Steckdosenleiste'))){ const h = document.createElement('div'); h.className = 'hint'; h.textContent = 'LEISTE: ' + lastTuyaErr.toUpperCase(); box.appendChild(h); }
+  $('#stov').classList.add('show');
+}
+$('#stats').onclick = e => { if (e.target.closest('.st-status')) openStatus(); };
+document.querySelectorAll('.ov').forEach(o => o.onclick = e => { if (e.target === o || e.target.hasAttribute('data-close')) o.classList.remove('show'); });
 
 /* ---------- battery ---------- */
 function battery(){
