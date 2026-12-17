@@ -14,7 +14,7 @@ const SLOTS = {
   solder:    {name:'Lötstation',   zone:'desk'},
   hotair:    {name:'Heißluft (Skottel)', zone:'desk'},
   pc:        {name:'PC',           zone:'desk'},
-  usb:       {name:'USB',          zone:'desk'},
+  usb:       {name:'Drucker-LED (USB)', zone:'desk', strip:true},
   laser:     {name:'Laser',        zone:'shelf'}
 };
 const ZONES = {
@@ -133,7 +133,6 @@ function build(){
   const stand = box(.05, .2, .05, mDark, 1.16, .76, .25);
   const kb = box(.42, .02, .14, mDark, .9, .76, .6);
   zoneHit('desk', [mon1, mon1s, mon2, mon2s, stand, kb]);
-  const usb = box(.16, .04, .08, M('#2a2f40'), 1.42, .76, .58); device('usb', [usb]);
   // soldering station under the mini shelf, hot air station (Skottel) on top of it
   const solder = box(.18, .13, .16, M('#1e3e58'), .4, .76, .24); device('solder', [solder]);
   const hotair = box(.2, .15, .17, M('#2b2f3a'), .39, 1.05, .22), hotairGun = box(.04, .14, .04, M('#d8dbe6'), .61, 1.05, .3);
@@ -187,6 +186,8 @@ function build(){
   strip('ceiling', v(W - .03, cy, .03), v(W - .03, cy, D - .03), v(0, -1, 0), .9);
   strip('ceiling', v(.03, cy, .03), v(.03, cy, D - .03), v(0, -1, 0), .9);
   strip('ceiling', v(.03, cy, D - .03), v(W - .03, cy, D - .03), v(0, -1, 0), .9, doorGroup);
+  // USB light bar on top of the printer frame, shining down onto the print bed
+  strip('usb', v(.87, 2.06, .26), v(1.25, 2.06, .26), v(0, -1, 0), .4);
   // desk light: under the brown beam / shelf the printer stands on, shining down
   strip('desk_led', v(.36, 1.46, .5), v(DW - .12, 1.46, .5), v(0, 0, -1), .42);
   // white shelf, front to back (wall socket)
@@ -202,7 +203,7 @@ function build(){
   [['ceiling', 1.2, 2.2, 1.4, 5], ['door_led', .6, .95, 1.2, 3.2], ['desk_led', 1.05, 1.3, .45, 2.2], ['shelf_led', 2.1, 1.0, 1.7, 3.2]].forEach(([s, x, y, z, dist]) => {
     const l = new THREE.PointLight('#ffffff', 0, dist, 1.4); l.position.set(x, y, z); scene.add(l); part(s).light = l; });
   // status dots on devices
-  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], pc:[pcX + .12, 1.28, .3], usb:[1.5, .82, .62], laser:[KX + .2, 1.07, 1.32]})
+  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], pc:[pcX + .12, 1.28, .3], laser:[KX + .2, 1.07, 1.32]})
     .forEach(([s, [x, y, z]]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), new THREE.MeshBasicMaterial({color:OFF.clone()}));
       m.position.set(x, y, z); scene.add(m); part(s).mats.push(m.material); m.userData.slot = s; pick.push(m); });
 }

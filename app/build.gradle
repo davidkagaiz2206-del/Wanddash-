@@ -6,8 +6,8 @@ android {
         applicationId 'de.davidka.wanddash'
         minSdk 22
         targetSdk 34
-        versionCode 16
-        versionName '1.15'
+        versionCode 17
+        versionName '1.16'
     }
     signingConfigs {
         release {
