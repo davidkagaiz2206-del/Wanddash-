@@ -219,6 +219,12 @@ body.panel-open .rpanel{transform:none}
 #pbody .group{margin-bottom:22px}
 #pbody .grid,#pbody .grid.wide,#pbody .scenes{grid-template-columns:1fr}
 #pbody .empty{margin-top:10px;font-size:16px}
+#zquick{display:flex;gap:10px;margin-left:8px;flex-wrap:wrap}
+.qbtn{--c:var(--violet);display:flex;align-items:center;gap:10px;padding:13px 18px;border-radius:14px;font-size:17px;color:var(--dim)}
+.qbtn i{width:12px;height:12px;border-radius:50%;background:var(--faint)}
+.qbtn.on{color:var(--text);border-color:color-mix(in srgb,var(--c) 60%,transparent);box-shadow:0 0 24px -8px var(--c)}
+.qbtn.on i{background:var(--c);box-shadow:0 0 10px var(--c)}
+#assignList .chip{font-size:17px;padding:14px 18px}
 .slot{display:grid;grid-template-columns:1fr 200px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(130,170,255,.08)}
 .slot:first-child{border-top:0}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
@@ -242,9 +248,10 @@ body.panel-open .rpanel{transform:none}
   <main class="main" id="main">
     <div id="roomwrap">
       <canvas id="room3d"></canvas>
-      <div class="zbar"><button class="glass" id="zback">‹</button><div id="zname">Zimmer</div></div>
-      <div class="zchips"><button class="zchip glass on" data-z="room">Zimmer</button><button class="zchip glass" data-z="desk">Schreibtisch</button><button class="zchip glass" data-z="shelf">Regal &amp; Laser</button></div>
-      <div class="rpanel glass"><div class="ph"><b id="ptitle">GERÄTE</b><button id="pclose">×</button></div><div id="pbody"></div></div>
+      <div class="zbar"><button class="glass" id="zback">‹</button><div id="zname">Zimmer</div><div id="zquick"></div></div>
+      <div class="zchips"><button class="zchip glass on" data-z="room">Zimmer</button><button class="zchip glass" data-z="desk">Schreibtisch</button><button class="zchip glass" data-z="shelf">Regal &amp; Laser</button><button class="zchip glass" data-z="door">Tür</button></div>
+      <div class="rpanel glass"><div class="ph"><b id="ptitle">GERÄTE</b><button id="pclose">×</button></div><div id="pbody"></div><button class="add" id="padd" style="margin:0 20px 14px;text-align:left">+ Gerät hierher holen</button></div>
+      <div class="sheet" id="assign" style="position:absolute;align-items:center;z-index:6"><div class="panel glass" style="border-radius:24px;width:min(640px,92%)"><h3><span id="assignTitle"></span><button onclick="document.querySelector('#assign').classList.remove('show')">FERTIG</button></h3><div class="chips" id="assignList"></div></div></div>
     </div>
     <div id="tiles"></div>
   </main>
@@ -425,8 +432,8 @@ function render(){
   if (room) Room.init();
   const m = room ? $('#pbody') : $('#tiles'); m.innerHTML = '';
   const zone = room ? Room.zone : null;
-  const inZ = d => !room || Room.zoneOfDevice(d) === zone;
-  if (room){ $('#ptitle').textContent = ({room:'ZIMMER', desk:'SCHREIBTISCH', shelf:'REGAL & LASER'})[zone]; Room.sync(); }
+  const inZ = d => !room || Room.inZone(d, zone);
+  if (room){ $('#ptitle').textContent = ({room:'ZIMMER', desk:'SCHREIBTISCH', shelf:'REGAL & LASER', door:'TÜR'})[zone]; Room.sync(); }
   const socks = sockets().filter(inZ).filter(d => !(cfg.octo.url && cfg.octo.key && d.key === cfg.octo.plug));
   const zLights = lights.filter(inZ);
   const showPrinter = cfg.octo.url && cfg.octo.key && (!room || zone === 'desk');
@@ -806,6 +813,12 @@ function renderSlots(){
   });
   if (!allDevices().length) box.innerHTML = '<div class="hint">Noch keine Geräte eingerichtet.</div>';
 }
+$('#padd').onclick = () => { const z = Room.zone; const slots = Object.entries(Room.SLOTS).filter(([k, v]) => v.zone === z);
+  if (slots.length === 1) return Room.assign(slots[0][0]);
+  if (!slots.length) return Room.assign('ceiling');
+  const sh = $('#assign'); $('#assignTitle').textContent = 'Was willst du hierher holen?'; const list = $('#assignList'); list.innerHTML = '';
+  slots.forEach(([k, v]) => { const c = document.createElement('button'); c.className = 'chip'; c.textContent = v.name; c.onclick = () => Room.assign(k); list.appendChild(c); });
+  sh.classList.add('show'); };
 $('#grpAdd').onclick = () => { draft.groups.push({name:'Neue Szene', icon:'star', members:[]}); renderGroups(); };
 function renderLists(){
   const tl = $('#tapoList'); tl.innerHTML = '';

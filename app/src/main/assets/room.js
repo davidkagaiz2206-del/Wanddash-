@@ -2,27 +2,30 @@
  * Coordinates in meters: x = left wall (0) to right wall (W), z = window wall (0) to door (D), y = floor up.
  * Renders only on demand (state change or camera move) so the Fire tablet stays cool. */
 (function(){
-const W = 2.6, D = 4.4, H = 2.5;
+const W = 2.4, D = 3.4, H = 2.5;
 
 const SLOTS = {
   ceiling:   {name:'Decken-LED',   zone:'room',  strip:true},
   desk_led:  {name:'Tisch-LED',    zone:'desk',  strip:true},
   shelf_led: {name:'Regal-LED',    zone:'shelf', strip:true},
+  door_led:  {name:'Tür & Bett/Tisch-LED', zone:'door', also:['desk', 'room'], strip:true},
   printer:   {name:'3D-Drucker',   zone:'desk'},
   dryer:     {name:'Trockenbox',   zone:'desk'},
   solder:    {name:'Lötstation',   zone:'desk'},
+  hotair:    {name:'Heißluft (Skottel)', zone:'desk'},
   monitors:  {name:'Monitore',     zone:'desk'},
   pc:        {name:'PC',           zone:'desk'},
   laser:     {name:'Laser',        zone:'shelf'}
 };
 const ZONES = {
-  room:  {name:'Zimmer',      pos:[1.30, 2.15, 4.95], look:[1.30, 0.85, 1.10], fov:68},
-  desk:  {name:'Schreibtisch',pos:[1.25, 1.62, 2.75], look:[1.25, 1.22, 0.25], fov:60},
-  shelf: {name:'Regal & Laser',pos:[0.95, 1.65, 2.75], look:[2.35, 0.85, 1.70], fov:62}
+  room:  {name:'Zimmer',      pos:[1.20, 2.20, 4.05], look:[1.20, 0.80, 0.90], fov:70},
+  desk:  {name:'Schreibtisch',pos:[1.05, 1.62, 2.55], look:[1.05, 1.22, 0.25], fov:62},
+  shelf: {name:'Regal & Laser',pos:[0.75, 1.70, 2.55], look:[2.15, 0.85, 1.40], fov:64},
+  door:  {name:'Tür',         pos:[1.22, 1.62, 1.05], look:[1.22, 1.00, 3.40], fov:66}
 };
 const GUESS = [
-  [/decke|ceiling/, 'ceiling'], [/schreibtisch|tisch|desk/, 'desk_led'], [/regal|kallax|shelf/, 'shelf_led'],
-  [/drucker|printer|3d/, 'printer'], [/trock|dryer|filament/, 'dryer'], [/löt|loet|solder/, 'solder'],
+  [/tür|tuer|door|bett|bed/, 'door_led'], [/decke|ceiling/, 'ceiling'], [/schreibtisch|tisch|desk/, 'desk_led'], [/regal|kallax|shelf/, 'shelf_led'],
+  [/drucker|printer|3d/, 'printer'], [/trock|dryer|filament/, 'dryer'], [/skottel|föhn|foehn|heißluft|heissluft|hot ?air/, 'hotair'], [/löt|loet|solder/, 'solder'],
   [/monitor|bildschirm|screen/, 'monitors'], [/\bpc\b|rechner|computer/, 'pc'], [/laser|xtool/, 'laser']
 ];
 
@@ -35,12 +38,13 @@ const slotParts = {};       // slot -> {mats:[...], halos:[...], light}
 const OFF = new THREE.Color('#1d2333');
 
 function slotOf(d){
-  if (cfg.room && d.key in cfg.room) return cfg.room[d.key] || '';
+  if (cfg.room && d.key in cfg.room){ const v = cfg.room[d.key]; return SLOTS[v] ? v : ''; }
   const n = (d.name || '').toLowerCase();
   for (const [re, s] of GUESS) if (re.test(n)) return s;
   return '';
 }
 function zoneOfDevice(d){ const s = slotOf(d); return s && SLOTS[s] ? SLOTS[s].zone : 'room'; }
+function inZone(d, z){ const s = slotOf(d); if (!s || !SLOTS[s]) return z === 'room'; return SLOTS[s].zone === z || (SLOTS[s].also || []).includes(z); }
 
 /* ---------- materials + helpers ---------- */
 const M = c => new THREE.MeshLambertMaterial({color:c});
@@ -54,112 +58,148 @@ let haloTex;
 function halo(){ if (haloTex) return haloTex;
   const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 64); return haloTex = new THREE.CanvasTexture(c); }
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 64); haloTex = new THREE.CanvasTexture(c); haloTex.flipY = false; return haloTex; }
 function part(slot){ return slotParts[slot] = slotParts[slot] || {mats:[], halos:[], light:null, emis:[]}; }
 /* LED strip: thin bright bar + soft glow plane spreading from it */
-function strip(slot, a, b, glowDir, glowLen){
+function strip(slot, a, b, glowDir, glowLen, parent){ parent = parent || scene;
   const p = part(slot); const mat = new THREE.MeshBasicMaterial({color:OFF.clone()}); p.mats.push(mat);
   const len = a.distanceTo(b); const bar = new THREE.Mesh(new THREE.BoxGeometry(len, 0.025, 0.025), mat);
-  bar.position.copy(a).add(b).multiplyScalar(.5); bar.lookAt(b); bar.rotateY(Math.PI / 2); scene.add(bar);
-  bar.userData.slot = slot; pick.push(bar);
+  bar.position.copy(a).add(b).multiplyScalar(.5); bar.lookAt(b); bar.rotateY(Math.PI / 2); parent.add(bar);
+  bar.userData.slot = slot;
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(len, .18, .18), new THREE.MeshBasicMaterial({visible:false}));
+  hit.position.copy(bar.position); hit.quaternion.copy(bar.quaternion); parent.add(hit); hit.userData.slot = slot; pick.push(hit, bar);
   const hm = new THREE.MeshBasicMaterial({map:halo(), transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide});
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(len, glowLen), hm);
   const along = b.clone().sub(a).normalize();
   const mid = a.clone().add(b).multiplyScalar(.5).add(glowDir.clone().multiplyScalar(glowLen / 2));
   pl.position.copy(mid);
   const normal = new THREE.Vector3().crossVectors(along, glowDir).normalize();
-  const m4 = new THREE.Matrix4().makeBasis(along, glowDir.clone().multiplyScalar(-1), normal);
-  pl.quaternion.setFromRotationMatrix(m4); scene.add(pl); p.halos.push(hm);
+  const m4 = new THREE.Matrix4().makeBasis(along, glowDir.clone().normalize(), normal);
+  pl.quaternion.setFromRotationMatrix(m4); parent.add(pl); p.halos.push(hm);
 }
 function device(slot, meshes){ const p = part(slot);
   meshes.forEach(m => { m.material = m.material.clone(); p.emis.push(m.material); m.userData.slot = slot; pick.push(m); }); }
 function zoneHit(z, meshes){ meshes.forEach(m => { m.userData.zone = z; if (!pick.includes(m)) pick.push(m); }); }
 
 /* ---------- build the room ---------- */
+let doorGroup;
 function build(){
   scene = new THREE.Scene(); scene.background = new THREE.Color('#070b18');
   scene.add(new THREE.AmbientLight('#6f78a8', .42));
-  const dl = new THREE.DirectionalLight('#c8d0ff', .22); dl.position.set(1.5, 3, 3); scene.add(dl);
+  const dl = new THREE.DirectionalLight('#c8d0ff', .22); dl.position.set(1.5, 3, 2); scene.add(dl);
+  const KX = W - .4;                  // front edge of the long white shelf on the right wall
 
-  // shell: floor, ceiling, left/right/window walls (door wall left open for the camera)
-  box(W, .02, D, mFloor, 0, -.02, 0);
+  // shell: tiled floor, ceiling, left/right/window walls
+  box(W, .02, D, M('#b9bccb'), 0, -.02, 0);
   box(W, .02, D, M('#8f92b0'), 0, H, 0);
   box(.02, H, D, mWall, -.02, 0, 0);
   box(.02, H, D, mWall, W, 0, 0);
   box(W, H, .02, mWall, 0, 0, -.02);
   // window with frame + curtain rod
-  box(1.2, 1.35, .03, mFrame, .70, .88, 0); box(1.08, 1.23, .035, mGlass, .76, .94, 0);
-  box(.04, 1.23, .04, mFrame, 1.28, .94, 0);
-  box(1.6, .02, .02, mDark, .5, 2.33, .12);
+  box(1.2, 1.35, .03, mFrame, .55, .88, 0); box(1.08, 1.23, .035, mGlass, .61, .94, 0);
+  box(.04, 1.23, .04, mFrame, 1.13, .94, 0);
+  box(1.7, .02, .02, mDark, .35, 2.33, .12);
 
-  // left: wall cabinets up high, black panels, bed
-  box(.42, .55, 2.3, mWhite, 0, 1.92, .95);
-  for (let i = 0; i < 7; i++) box(.02, .38, .2, mBlack, 0, 1.15, 2.3 + i * .27);
-  const bedFrame = box(.95, .32, 2.05, mWhite, .02, 0, 2.3);
-  const mattress = box(.9, .14, 1.98, M('#e4e6f2'), .045, .32, 2.33);
-  const blanket = box(.92, .1, 1.1, M('#24466a'), .035, .43, 2.35);
-  const pillow = box(.6, .12, .35, M('#2f5a7a'), .17, .44, 2.32);
-  zoneHit('room', [bedFrame, mattress, blanket, pillow]);
+  // right wall: white shelf over the whole room length, laser + drawer organizer on top
+  const kallax = box(.4, .78, D, mWhite, KX, 0, 0);
+  for (let z = .9; z < D - .35; z += .4) box(.02, .3, .34, mDark, KX - .015, .06, z);
+  zoneHit('shelf', [kallax]);
+  const laser = box(.4, .24, .55, M('#f2f3f7'), KX, .78, 1.05), laserLid = box(.38, .03, .53, M('#ffb15a'), KX + .01, 1.02, 1.06);
+  device('laser', [laser, laserLid]);
+  const drawers = box(.34, .5, .6, M('#2a2d36'), KX + .03, .78, D - 1.1); zoneHit('shelf', [drawers]);
+  box(.25, .03, .9, mDark, W - .25, 1.75, .55); box(.25, .03, .9, mDark, W - .25, 2.05, .55);
+  box(.02, .5, .35, mWood, W - .02, 1.3, 1.7);
 
-  // desk + wooden overhead frame
-  const top = box(1.65, .04, .78, mWhite, .45, .72, .04);
-  const legs = [box(.05, .72, .05, mDark, .5, 0, .1), box(.05, .72, .05, mDark, 2.0, 0, .1),
-    box(.05, .72, .05, mDark, .5, 0, .72), box(.05, .72, .05, mDark, 2.0, 0, .72)];
-  const posts = [box(.06, .78, .06, mWood, .47, .76, .5), box(.06, .78, .06, mWood, 2.02, .76, .5)];
-  const shelf = box(1.65, .04, .5, mWood, .45, 1.5, .04);
-  const beam = box(1.65, .07, .06, mWood, .45, 1.47, .5);
-  const sideShelf = box(.35, .03, .3, mWood, .5, 1.02, .2);
-  const chairSeat = box(.48, .08, .45, mBlack, 1.02, .48, 1.2);
-  const chairBack = box(.46, .55, .05, mBlack, 1.03, .62, 1.62);
-  const chairPost = box(.06, .4, .06, mDark, 1.23, .08, 1.4);
-  const chairBase = box(.55, .04, .55, mDark, 1.0, .04, 1.15);
+  // desk from the left wall to the shelf, wooden overhead frame
+  const DW = KX;
+  const top = box(DW, .04, .78, mWhite, 0, .72, .04);
+  const legs = [box(.05, .72, .05, mDark, .05, 0, .1), box(.05, .72, .05, mDark, DW - .1, 0, .1),
+    box(.05, .72, .05, mDark, .05, 0, .72), box(.05, .72, .05, mDark, DW - .1, 0, .72)];
+  const posts = [box(.06, .78, .06, mWood, .3, .76, .5), box(.06, .78, .06, mWood, DW - .12, .76, .5)];
+  const shelf = box(DW - .3, .04, .5, mWood, .3, 1.5, .04);
+  const beam = box(DW - .3, .07, .06, mWood, .3, 1.47, .5);
+  const sideShelf = box(.35, .03, .3, mWood, .38, 1.02, .2);
+  const chairSeat = box(.48, .08, .45, mBlack, .92, .48, 1.05);
+  const chairBack = box(.46, .55, .05, mBlack, .93, .62, 1.47);
+  const chairPost = box(.06, .4, .06, mDark, 1.13, .08, 1.25);
+  const chairBase = box(.55, .04, .55, mDark, .9, .04, 1.0);
   zoneHit('desk', [top, ...legs, ...posts, shelf, beam, sideShelf, chairSeat, chairBack, chairPost, chairBase]);
 
   // desk devices
-  const mon1 = box(.62, .37, .03, mBlack, .82, .93, .3), mon1s = box(.58, .33, .01, M('#d9e4ff'), .84, .95, .335);
-  const mon2 = box(.48, .32, .03, mBlack, 1.48, .95, .32), mon2s = box(.44, .28, .01, M('#20283c'), 1.5, .97, .355);
-  const stand = box(.05, .2, .05, mDark, 1.2, .76, .25);
-  const kb = box(.42, .02, .14, mDark, .95, .76, .6);
+  const mon1 = box(.62, .37, .03, mBlack, .78, .93, .3), mon1s = box(.58, .33, .01, M('#d9e4ff'), .8, .95, .335);
+  const mon2 = box(.48, .32, .03, mBlack, 1.44, .95, .32), mon2s = box(.44, .28, .01, M('#20283c'), 1.46, .97, .355);
+  const stand = box(.05, .2, .05, mDark, 1.16, .76, .25);
+  const kb = box(.42, .02, .14, mDark, .9, .76, .6);
   device('monitors', [mon1, mon1s, mon2, mon2s, stand]); zoneHit('desk', [kb]);
-  const solder = box(.18, .14, .16, M('#1e3e58'), .55, 1.05, .25); device('solder', [solder]);
-  const pc = box(.24, .5, .48, mBlack, 1.98, .76, .2); const pcGlass = box(.01, .44, .42, M('#262b40'), 1.97, .79, .23);
+  // soldering station under the mini shelf, hot air station (Skottel) on top of it
+  const solder = box(.18, .13, .16, M('#1e3e58'), .4, .76, .24); device('solder', [solder]);
+  const hotair = box(.2, .15, .17, M('#2b2f3a'), .39, 1.05, .22), hotairGun = box(.04, .14, .04, M('#d8dbe6'), .61, 1.05, .3);
+  device('hotair', [hotair, hotairGun]);
+  const pcX = DW - .3;
+  const pc = box(.24, .5, .48, mBlack, pcX, .76, .2), pcGlass = box(.01, .44, .42, M('#262b40'), pcX - .01, .79, .23);
   device('pc', [pc, pcGlass]);
-  // RGB fans: always a little colorful when the PC is on
-  [['#ff4fd8', .34], ['#4fd2ff', .5], ['#a6ff4f', .66]].forEach(([c, z]) => {
-    const f = new THREE.Mesh(new THREE.CircleGeometry(.07, 20), new THREE.MeshBasicMaterial({color:OFF.clone()}));
-    f.position.set(1.965, .98 + (z - .34) * .0, .2 + z * .55); f.rotation.y = -Math.PI / 2; scene.add(f); part('pc').mats.push(f.material); f.userData.slot = 'pc'; pick.push(f); f.userData.fan = c; });
-  // printer (Ender 3 V3 SE) + filament dryer on the overhead shelf
-  const pBase = box(.42, .08, .38, mBlack, .95, 1.54, .07);
-  const pBed = box(.3, .02, .3, M('#2a2f40'), 1.01, 1.62, .11);
-  const pL = box(.04, .45, .04, mBlack, .97, 1.62, .2), pR = box(.04, .45, .04, mBlack, 1.33, 1.62, .2);
-  const pTop = box(.42, .04, .05, mBlack, .95, 2.07, .2);
-  const pHead = box(.1, .08, .08, M('#30364a'), 1.1, 1.78, .2);
+  [['#ff4fd8', 0], ['#4fd2ff', 1], ['#a6ff4f', 2]].forEach(([c, i]) => {
+    const f = new THREE.Mesh(new THREE.CircleGeometry(.055, 20), new THREE.MeshBasicMaterial({color:OFF.clone()}));
+    f.position.set(pcX - .02, 1.0, .3 + i * .13); f.rotation.y = -Math.PI / 2; scene.add(f);
+    part('pc').mats.push(f.material); f.userData.slot = 'pc'; f.userData.fan = c; pick.push(f); });
+  // printer + filament dryer on the overhead shelf
+  const pBase = box(.42, .08, .38, mBlack, .85, 1.54, .07);
+  const pBed = box(.3, .02, .3, M('#2a2f40'), .91, 1.62, .11);
+  const pL = box(.04, .45, .04, mBlack, .87, 1.62, .2), pR = box(.04, .45, .04, mBlack, 1.23, 1.62, .2);
+  const pTop = box(.42, .04, .05, mBlack, .85, 2.07, .2);
+  const pHead = box(.1, .08, .08, M('#30364a'), 1.0, 1.78, .2);
   device('printer', [pBase, pBed, pL, pR, pTop, pHead]);
-  const dryer = box(.24, .22, .2, M('#dfe6f2'), .6, 1.54, .12); device('dryer', [dryer]);
+  const dryer = box(.24, .22, .2, M('#dfe6f2'), .5, 1.54, .12); device('dryer', [dryer]);
 
-  // right: Kallax shelf with laser on top, floating shelves, pegboard, drawer cabinet
-  const kallax = box(.4, .78, 2.1, mWhite, W - .4, 0, .95);
-  for (let i = 0; i < 5; i++) box(.02, .3, .36, mDark, W - .42, .06, 1.0 + i * .41);
-  zoneHit('shelf', [kallax]);
-  const laser = box(.42, .24, .55, M('#f2f3f7'), W - .42, .78, 1.0); const laserLid = box(.4, .03, .53, M('#ffb15a'), W - .41, 1.02, 1.01);
-  device('laser', [laser, laserLid]);
-  box(.25, .03, .9, mDark, W - .25, 1.75, .55); box(.25, .03, .9, mDark, W - .25, 2.05, .55);
-  box(.02, .5, .35, mWood, W - .02, 1.3, 1.65);
-  const drawers = box(.38, 1.0, .8, M('#2a2d36'), W - .38, 0, 3.45); zoneHit('shelf', [drawers]);
+  // left wall: bed from the desk edge towards the door, wardrobe in the corner, cabinets above the bed
+  const BZ = .84, BL = D - .6 - BZ;
+  const bedFrame = box(.95, .32, BL, mWhite, .02, 0, BZ);
+  const mattress = box(.9, .14, BL - .06, M('#e4e6f2'), .045, .32, BZ + .03);
+  const blanket = box(.92, .1, BL * .55, M('#24466a'), .035, .43, BZ + BL * .4);
+  const pillow = box(.6, .12, .35, M('#2f5a7a'), .17, .44, BZ + .05);
+  zoneHit('room', [bedFrame, mattress, blanket, pillow]);
+  box(.4, .5, BL, mWhite, 0, 1.68, BZ);                 // wall cabinets, a bit below the ceiling LEDs
+  for (let i = 0; i < 6; i++) box(.02, .34, .2, mBlack, 0, 1.12, BZ + .3 + i * .27);
+  const wardrobe = box(.6, 2.0, .58, mWhite, 0, 0, D - .6); zoneHit('door', [wardrobe]);
+
+  // door wall: only shown when looking at the door (the overview camera sits behind it)
+  doorGroup = new THREE.Group(); scene.add(doorGroup);
+  const wallMat = new THREE.MeshLambertMaterial({color:'#a4a7c4'});
+  const dX0 = .78, dX1 = 1.66, dH = 2.02;
+  [[0, dX0, 0, H], [dX1, W, 0, H], [dX0, dX1, dH, H]].forEach(([x0, x1, y0, y1]) => {
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), wallMat);
+    pl.position.set((x0 + x1) / 2, (y0 + y1) / 2, D); pl.rotation.y = Math.PI; doorGroup.add(pl); });
+  const door = box(dX1 - dX0, dH, .04, M('#151826'), dX0, 0, D - .02, doorGroup);
+  const doorWood = box(dX1 - dX0 - .1, .55, .01, M('#7a4a2a'), dX0 + .05, .05, D - .03, doorGroup);
+  const towel = box(.22, 1.1, .03, M('#5d7fb0'), dX0 + .4, .55, D - .06, doorGroup);
+  const sign = box(1.05, .3, .05, M('#e8e8ee'), dX0 - .1, dH + .06, D - .06, doorGroup);
+  for (let i = 0; i < 4; i++){ const r = new THREE.Mesh(new THREE.PlaneGeometry(.12, .42), M('#c0262f'));
+    r.position.set(dX0 + .02 + i * .27, dH + .21, D - .086); r.rotation.set(0, Math.PI, .8); doorGroup.add(r); }
+  zoneHit('door', [door, doorWood, towel, sign]);
 
   // LED strips
-  const v = (x, y, z) => new THREE.Vector3(x, y, z);
-  strip('ceiling', v(.45, H - .04, .03), v(W - .03, H - .04, .03), v(0, -1, 0), .9);
-  strip('ceiling', v(W - .03, H - .04, .03), v(W - .03, H - .04, 3.4), v(0, -1, 0), .9);
-  strip('ceiling', v(.03, H - .04, .03), v(.03, H - .04, .9), v(0, -1, 0), .6);
-  strip('desk_led', v(.5, .78, .06), v(2.0, .78, .06), v(0, 1, 0), .55);
-  strip('shelf_led', v(W - .03, .8, 1.0), v(W - .03, .8, 2.9), v(0, 1, 0), .6);
+  const v = (x, y, z) => new THREE.Vector3(x, y, z), cy = H - .04;
+  // ceiling: all the way around, also behind the wall cabinets
+  strip('ceiling', v(.03, cy, .03), v(W - .03, cy, .03), v(0, -1, 0), .9);
+  strip('ceiling', v(W - .03, cy, .03), v(W - .03, cy, D - .03), v(0, -1, 0), .9);
+  strip('ceiling', v(.03, cy, .03), v(.03, cy, D - .03), v(0, -1, 0), .9);
+  strip('ceiling', v(.03, cy, D - .03), v(W - .03, cy, D - .03), v(0, -1, 0), .9, doorGroup);
+  // desk light: under the brown beam / shelf the printer stands on, shining down
+  strip('desk_led', v(.36, 1.46, .5), v(DW - .12, 1.46, .5), v(0, 0, -1), .42);
+  // white shelf, front to back (wall socket)
+  strip('shelf_led', v(W - .03, .8, .05), v(W - .03, .8, D - .05), v(0, 1, 0), .6);
+  // door socket: frame around the door + strip behind the bed and behind the desk up to the shelf
+  strip('door_led', v(dX0 - .02, .05, D - .03), v(dX0 - .02, dH, D - .03), v(-1, 0, 0), .35, doorGroup);
+  strip('door_led', v(dX0 - .02, dH, D - .03), v(dX1 + .02, dH, D - .03), v(0, 1, 0), .3, doorGroup);
+  strip('door_led', v(dX1 + .02, dH, D - .03), v(dX1 + .02, .05, D - .03), v(1, 0, 0), .35, doorGroup);
+  strip('door_led', v(.03, .78, D - .62), v(.03, .78, .03), v(0, 1, 0), .5);
+  strip('door_led', v(.03, .78, .03), v(KX, .78, .03), v(0, 1, 0), .55);
 
-  // colored room lights (fixed count, intensity 0 when off: no shader recompiles)
-  [['ceiling', 1.3, 2.2, 1.8, 6], ['desk_led', 1.25, .95, .4, 2.6], ['shelf_led', 2.3, 1.0, 1.9, 2.6]].forEach(([s, x, y, z, dist]) => {
+  // colored room lights (fixed count, intensity 0 when off)
+  [['ceiling', 1.2, 2.2, 1.4, 5], ['door_led', .6, .95, 1.2, 3.2], ['desk_led', 1.05, 1.3, .45, 2.2], ['shelf_led', 2.1, 1.0, 1.7, 3.2]].forEach(([s, x, y, z, dist]) => {
     const l = new THREE.PointLight('#ffffff', 0, dist, 1.4); l.position.set(x, y, z); scene.add(l); part(s).light = l; });
-  // status beacons on devices (small glowing dots)
-  Object.entries({printer:[1.15, 2.13, .22], dryer:[.72, 1.78, .22], solder:[.64, 1.21, .33], monitors:[1.15, .9, .34], pc:[2.1, 1.28, .3], laser:[W - .21, 1.07, 1.27]})
+  // status dots on devices
+  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], monitors:[1.1, .9, .34], pc:[pcX + .12, 1.28, .3], laser:[KX + .2, 1.07, 1.32]})
     .forEach(([s, [x, y, z]]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), new THREE.MeshBasicMaterial({color:OFF.clone()}));
       m.position.set(x, y, z); scene.add(m); part(s).mats.push(m.material); m.userData.slot = s; pick.push(m); });
 }
@@ -186,7 +226,33 @@ function sync(){
     p.emis.forEach(m => m.emissive && m.emissive.copy(on ? s.color.clone().multiplyScalar(.28) : new THREE.Color(0)));
     if (p.light){ p.light.color.copy(on ? s.color : OFF); p.light.intensity = on ? (slot === 'ceiling' ? 1.0 : .9) * (0.4 + .6 * (s.bri ?? 1)) : 0; }
   }
-  draw();
+  quick(); draw();
+}
+
+/* quick light buttons for the current zone (e.g. the desk light) */
+function quick(){
+  const box = $('#zquick'); if (!box) return; box.innerHTML = '';
+  Object.entries(SLOTS).filter(([k, v]) => v.strip && (v.zone === zone || (v.also || []).includes(zone))).forEach(([k, v]) => {
+    const s = slotState(k); const b = document.createElement('button');
+    b.className = 'qbtn glass' + (s.on ? ' on' : ''); if (s.on) b.style.setProperty('--c', '#' + s.color.getHexString());
+    b.innerHTML = '<i></i>'; b.appendChild(document.createTextNode(v.name + (s.devs.length ? '' : ' zuordnen')));
+    b.onclick = () => {
+      if (!s.devs.length){ assign(k); return; }
+      const want = s.devs.some(d => !st[d.key]?.on);
+      Promise.all(s.devs.filter(d => !!st[d.key]?.on !== want).map(toggle));
+    };
+    box.appendChild(b);
+  });
+}
+/* pick a device for a slot right from the dashboard */
+function assign(slot){
+  const devs = allDevices(); if (!devs.length){ toast('Noch keine Geräte eingerichtet'); return; }
+  const sh = $('#assign'); $('#assignTitle').textContent = SLOTS[slot].name + ': welches Gerät?';
+  const list = $('#assignList'); list.innerHTML = '';
+  devs.forEach(d => { const c = document.createElement('button'); c.className = 'chip' + (slotOf(d) === slot ? ' on' : ''); c.textContent = d.name;
+    c.onclick = () => { cfg.room = cfg.room || {}; cfg.room[d.key] = slotOf(d) === slot ? '' : slot; saveCfg(); sh.classList.remove('show'); render(); };
+    list.appendChild(c); });
+  sh.classList.add('show');
 }
 
 /* ---------- camera + drawing ---------- */
@@ -207,7 +273,7 @@ function frame(t){
   if (anim) raf = requestAnimationFrame(frame);
 }
 function goZone(z){
-  zone = z; const Z = ZONES[z];
+  zone = z; if (doorGroup) doorGroup.visible = z !== 'room'; const Z = ZONES[z];
   anim = {t0:performance.now(), p0:cam.pos.clone(), l0:cam.look.clone(), f0:cam.fov,
     p1:new THREE.Vector3(...Z.pos), l1:new THREE.Vector3(...Z.look), f1:Z.fov};
   document.querySelectorAll('.zchip').forEach(c => c.classList.toggle('on', c.dataset.z === z));
@@ -224,7 +290,8 @@ function onTap(ev){
   const r = canvas.getBoundingClientRect();
   const x = ((ev.clientX - r.left) / r.width) * 2 - 1, y = -((ev.clientY - r.top) / r.height) * 2 + 1;
   const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x, y), camera);
-  const hit = ray.intersectObjects(pick, false)[0];
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  const hit = ray.intersectObjects(pick, false).find(h => shown(h.object));
   if (!hit){ if (zone !== 'room') goZone('room'); else openPanel(!document.body.classList.contains('panel-open')); return; }
   const u = hit.object.userData;
   const z = u.slot ? SLOTS[u.slot].zone : u.zone;
@@ -233,7 +300,7 @@ function onTap(ev){
   if (u.slot){
     if (u.slot === 'printer' && cfg.octo && cfg.octo.url){ openPanel(true); return; }
     const devs = allDevices().filter(d => slotOf(d) === u.slot);
-    if (!devs.length){ toast(SLOTS[u.slot].name + ': noch kein Gerät zugeordnet (Einstellungen → Zimmer)'); return; }
+    if (!devs.length){ assign(u.slot); return; }
     const want = devs.some(d => !st[d.key]?.on);
     Promise.all(devs.filter(d => !!st[d.key]?.on !== want).map(toggle));
     return;
@@ -247,7 +314,7 @@ function openPanel(open){
 
 /* ---------- public ---------- */
 window.Room = {
-  SLOTS, slotOf, zoneOfDevice,
+  SLOTS, slotOf, zoneOfDevice, inZone, assign,
   get zone(){ return zone; },
   enabled(){ return !failed && cfg.roomView !== false && !!window.THREE; },
   init(){
@@ -260,7 +327,7 @@ window.Room = {
     camera = new THREE.PerspectiveCamera(68, 1, .05, 30);
     build();
     const Z = ZONES.room; cam.pos.set(...Z.pos); cam.look.set(...Z.look); cam.fov = Z.fov;
-    ready = true;
+    doorGroup.visible = false; ready = true;
     let down = null;
     canvas.addEventListener('pointerdown', e => down = {x:e.clientX, y:e.clientY});
     canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12) onTap(e); down = null; });
