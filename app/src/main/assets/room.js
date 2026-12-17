@@ -8,7 +8,7 @@ const SLOTS = {
   ceiling:   {name:'Decken-LED',   zone:'room',  strip:true},
   desk_led:  {name:'Tisch-LED',    zone:'desk',  strip:true},
   shelf_led: {name:'Regal-LED',    zone:'shelf', strip:true},
-  door_led:  {name:'Tür & Bett/Tisch-LED', zone:'door', also:['desk', 'room'], strip:true},
+  door_led:  {name:'Tür & Bett/Tisch-LED', zone:'door', also:['room'], strip:true},
   printer:   {name:'3D-Drucker',   zone:'desk'},
   dryer:     {name:'Trockenbox',   zone:'desk'},
   solder:    {name:'Lötstation',   zone:'desk'},
