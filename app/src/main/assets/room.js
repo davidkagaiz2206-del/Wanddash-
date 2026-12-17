@@ -13,7 +13,6 @@ const SLOTS = {
   dryer:     {name:'Trockenbox',   zone:'desk'},
   solder:    {name:'Lötstation',   zone:'desk'},
   hotair:    {name:'Heißluft (Skottel)', zone:'desk'},
-  monitors:  {name:'Monitore',     zone:'desk'},
   pc:        {name:'PC',           zone:'desk'},
   laser:     {name:'Laser',        zone:'shelf'}
 };
@@ -25,8 +24,8 @@ const ZONES = {
 };
 const GUESS = [
   [/tür|tuer|door|bett|bed/, 'door_led'], [/decke|ceiling/, 'ceiling'], [/schreibtisch|tisch|desk/, 'desk_led'], [/regal|kallax|shelf/, 'shelf_led'],
-  [/drucker|printer|3d/, 'printer'], [/trock|dryer|filament/, 'dryer'], [/skottel|föhn|foehn|heißluft|heissluft|hot ?air/, 'hotair'], [/löt|loet|solder/, 'solder'],
-  [/monitor|bildschirm|screen/, 'monitors'], [/\bpc\b|rechner|computer/, 'pc'], [/laser|xtool/, 'laser']
+  [/drucker|printer|3d/, 'printer'], [/trock|dryer|filament|sunlu/, 'dryer'], [/skottel|föhn|foehn|heißluft|heissluft|hot ?air/, 'hotair'], [/löt|loet|solder/, 'solder'],
+  [/\bpc\b|rechner|computer/, 'pc'], [/laser|xtool/, 'laser']
 ];
 
 let renderer, scene, camera, canvas, wrap, raf = 0, ready = false, failed = false;
@@ -130,7 +129,7 @@ function build(){
   const mon2 = box(.48, .32, .03, mBlack, 1.44, .95, .32), mon2s = box(.44, .28, .01, M('#20283c'), 1.46, .97, .355);
   const stand = box(.05, .2, .05, mDark, 1.16, .76, .25);
   const kb = box(.42, .02, .14, mDark, .9, .76, .6);
-  device('monitors', [mon1, mon1s, mon2, mon2s, stand]); zoneHit('desk', [kb]);
+  zoneHit('desk', [mon1, mon1s, mon2, mon2s, stand, kb]);
   // soldering station under the mini shelf, hot air station (Skottel) on top of it
   const solder = box(.18, .13, .16, M('#1e3e58'), .4, .76, .24); device('solder', [solder]);
   const hotair = box(.2, .15, .17, M('#2b2f3a'), .39, 1.05, .22), hotairGun = box(.04, .14, .04, M('#d8dbe6'), .61, 1.05, .3);
@@ -199,7 +198,7 @@ function build(){
   [['ceiling', 1.2, 2.2, 1.4, 5], ['door_led', .6, .95, 1.2, 3.2], ['desk_led', 1.05, 1.3, .45, 2.2], ['shelf_led', 2.1, 1.0, 1.7, 3.2]].forEach(([s, x, y, z, dist]) => {
     const l = new THREE.PointLight('#ffffff', 0, dist, 1.4); l.position.set(x, y, z); scene.add(l); part(s).light = l; });
   // status dots on devices
-  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], monitors:[1.1, .9, .34], pc:[pcX + .12, 1.28, .3], laser:[KX + .2, 1.07, 1.32]})
+  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], pc:[pcX + .12, 1.28, .3], laser:[KX + .2, 1.07, 1.32]})
     .forEach(([s, [x, y, z]]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), new THREE.MeshBasicMaterial({color:OFF.clone()}));
       m.position.set(x, y, z); scene.add(m); part(s).mats.push(m.material); m.userData.slot = s; pick.push(m); });
 }
@@ -291,12 +290,17 @@ function onTap(ev){
   const x = ((ev.clientX - r.left) / r.width) * 2 - 1, y = -((ev.clientY - r.top) / r.height) * 2 + 1;
   const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(x, y), camera);
   const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
-  const hit = ray.intersectObjects(pick, false).find(h => shown(h.object));
+  const zoneOf = o => o.userData.slot ? SLOTS[o.userData.slot].zone : o.userData.zone;
+  // zoomed in: only things of this view react, everything else is ignored (also when it is in front)
+  const hit = ray.intersectObjects(pick, false).find(h => shown(h.object) && (zone === 'room' || zoneOf(h.object) === zone));
+  if (!hit && zone !== 'room') return;
   if (!hit){ if (zone !== 'room') goZone('room'); else openPanel(!document.body.classList.contains('panel-open')); return; }
   const u = hit.object.userData;
   const z = u.slot ? SLOTS[u.slot].zone : u.zone;
-  // overview: a tap on something at the desk or shelf zooms there first
-  if (z !== zone && z !== 'room'){ goZone(z); return; }
+  // overview: a tap on something at the desk, shelf or door zooms there first
+  if (zone === 'room' && z !== 'room'){ goZone(z); return; }
+  // zoomed in: things that belong to another view do nothing here
+  if (zone !== 'room' && z !== zone) return;
   if (u.slot){
     if (u.slot === 'printer' && cfg.octo && cfg.octo.url){ openPanel(true); return; }
     const devs = allDevices().filter(d => slotOf(d) === u.slot);
@@ -305,7 +309,7 @@ function onTap(ev){
     Promise.all(devs.filter(d => !!st[d.key]?.on !== want).map(toggle));
     return;
   }
-  if (z === 'room' && zone !== 'room') goZone('room'); else openPanel(true);
+  openPanel(true);
 }
 
 function openPanel(open){
