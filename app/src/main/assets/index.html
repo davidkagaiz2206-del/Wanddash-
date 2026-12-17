@@ -188,8 +188,8 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
 .pnums .sp{flex:1}
 .printer .switch,.tile.on.printer .switch{background:rgba(120,160,255,.10);border:1px solid var(--edge)}
 .printer .switch::after,.tile.on.printer .switch::after{transform:none;background:#8C97B2}
-.printer .switch.sw-on{background:linear-gradient(90deg,var(--cyan),var(--violet));border-color:transparent}
-.printer .switch.sw-on::after{transform:translateX(26px);background:#fff}
+.printer .switch.sw-on,.tile.on.printer .switch.sw-on{background:linear-gradient(90deg,var(--cyan),var(--violet));border-color:transparent}
+.printer .switch.sw-on::after,.tile.on.printer .switch.sw-on::after{transform:translateX(26px);background:#fff}
 .pbtns{display:flex;gap:12px;flex-wrap:wrap}
 .pbtn{display:flex;align-items:center;gap:10px;padding:14px 20px;border-radius:14px;font-size:17px;background:rgba(120,160,255,.07);border:1px solid var(--edge)}
 .pbtn svg{width:20px;height:20px}
@@ -198,6 +198,29 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
 .pbtn.arm{background:rgba(255,107,129,.25);border-color:var(--err);color:#fff;box-shadow:0 0 20px -6px var(--err)}
 .pbtn.pri{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
 .pbtn[disabled]{opacity:.4}
+/* 3D room */
+.main.roommode{padding:0;overflow:hidden;position:relative}
+#roomwrap{position:absolute;inset:0;display:none}
+#room3d{width:100%;height:100%;display:block;touch-action:none}
+.zbar{position:absolute;left:22px;top:20px;display:flex;align-items:center;gap:12px;z-index:3;pointer-events:none}
+.zbar *{pointer-events:auto}
+#zback{width:52px;height:52px;border-radius:16px;font-size:26px;display:grid;place-items:center;visibility:hidden}
+#zname{font-size:28px;font-weight:400;letter-spacing:-.5px;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+.zchips{position:absolute;left:22px;bottom:22px;display:flex;gap:10px;z-index:3}
+.zchip{padding:13px 20px;border-radius:14px;font-size:17px;color:var(--dim)}
+.zchip.on{color:var(--text);border-color:rgba(61,230,255,.55);box-shadow:0 0 24px -8px var(--cyan)}
+.rpanel{position:absolute;top:72px;right:16px;bottom:16px;width:min(440px,45%);border-radius:24px;z-index:4;display:flex;flex-direction:column;
+  background:rgba(10,16,34,.78);transform:translateX(calc(100% + 30px));transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+body.panel-open .rpanel{transform:none}
+.rpanel .ph{display:flex;justify-content:space-between;align-items:center;padding:18px 20px 6px}
+.rpanel .ph b{font-family:JB;font-size:13px;font-weight:500;letter-spacing:2.4px;color:var(--dim)}
+#pclose{width:44px;height:44px;border-radius:12px;font-size:24px;color:var(--dim)}
+#pbody{flex:1;overflow-y:auto;padding:8px 18px 18px}
+#pbody .group{margin-bottom:22px}
+#pbody .grid,#pbody .grid.wide,#pbody .scenes{grid-template-columns:1fr}
+#pbody .empty{margin-top:10px;font-size:16px}
+.slot{display:grid;grid-template-columns:1fr 200px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(130,170,255,.08)}
+.slot:first-child{border-top:0}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
   border:1px solid rgba(255,107,129,.4);padding:14px 22px;border-radius:14px;font-size:16px;transition:transform .3s;z-index:30;max-width:80%}
 .toast.show{transform:translateX(-50%) translateY(0)}
@@ -216,7 +239,15 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
     <button class="bigbtn" id="alloff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Alles aus</button>
     <button class="bigbtn" id="opensettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg>Einstellungen</button>
   </aside>
-  <main class="main" id="main"></main>
+  <main class="main" id="main">
+    <div id="roomwrap">
+      <canvas id="room3d"></canvas>
+      <div class="zbar"><button class="glass" id="zback">‹</button><div id="zname">Zimmer</div></div>
+      <div class="zchips"><button class="zchip glass on" data-z="room">Zimmer</button><button class="zchip glass" data-z="desk">Schreibtisch</button><button class="zchip glass" data-z="shelf">Regal &amp; Laser</button></div>
+      <div class="rpanel glass"><div class="ph"><b id="ptitle">GERÄTE</b><button id="pclose">×</button></div><div id="pbody"></div></div>
+    </div>
+    <div id="tiles"></div>
+  </main>
 </div>
 
 <div class="sheet" id="sheet">
@@ -238,6 +269,13 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
       <p id="appver">Version wird geprüft ...</p>
       <button class="add" id="updcheck">↻ Nach Updates suchen</button>
       <div class="hint" id="updhint"></div>
+    </div>
+
+    <div class="card glass">
+      <h2>Zimmer (3D)</h2>
+      <p>Leg fest, welches Gerät im 3D-Zimmer wo sitzt. Dann leuchtet es dort, wenn es an ist, und du kannst es direkt im Bild antippen.</p>
+      <div class="gv" style="border:0;padding-top:0"><button class="chk" id="roomOn"></button><span>3D-Zimmer statt Kacheln anzeigen</span><span></span></div>
+      <div id="slotList" style="margin-top:8px"></div>
     </div>
 
     <div class="card glass">
@@ -309,6 +347,8 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
 <div class="toast" id="toast"></div>
 <div class="batt" id="batt" style="display:none"><span class="bolt" id="bolt"></span><div class="cell"><div class="fill" id="bfill"></div></div><span id="bpct"></span></div>
 
+<script src="three.min.js"></script>
+<script src="room.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 const ICON = {
@@ -379,20 +419,33 @@ function sockets(){
 let editing = false;
 function render(){
   if (editing) return;
-  const m = $('#main'); m.innerHTML = '';
-  const socks = sockets();
-  if (!lights.length && !socks.length && !cfg.octo.url){
+  const room = window.Room && Room.enabled();
+  $('#main').classList.toggle('roommode', !!room);
+  $('#roomwrap').style.display = room ? 'block' : 'none'; $('#tiles').style.display = room ? 'none' : 'block';
+  if (room) Room.init();
+  const m = room ? $('#pbody') : $('#tiles'); m.innerHTML = '';
+  const zone = room ? Room.zone : null;
+  const inZ = d => !room || Room.zoneOfDevice(d) === zone;
+  if (room){ $('#ptitle').textContent = ({room:'ZIMMER', desk:'SCHREIBTISCH', shelf:'REGAL & LASER'})[zone]; Room.sync(); }
+  const socks = sockets().filter(inZ).filter(d => !(cfg.octo.url && cfg.octo.key && d.key === cfg.octo.plug));
+  const zLights = lights.filter(inZ);
+  const showPrinter = cfg.octo.url && cfg.octo.key && (!room || zone === 'desk');
+  if (room && !zLights.length && !socks.length && !showPrinter && !(zone === 'room' && (cfg.groups || []).some(g => g.members.length))){
+    m.innerHTML = '<div class="empty">Hier ist noch nichts zugeordnet. In den Einstellungen unter "Zimmer" legst du fest, welches Gerät wohin gehört.</div>';
+    stats(); return;
+  }
+  if (!room && !lights.length && !sockets().length && !cfg.octo.url){
     m.innerHTML = '<div class="empty">Noch keine Geräte eingerichtet. Trag in den Einstellungen deinen Govee API Key, deine Tapo Steckdosen und die Steckdosenleiste ein.<br><button class="bigbtn glass" onclick="openSettings()">Einstellungen öffnen</button></div>';
     stats(); return;
   }
   seedGroups();
   let nr = 1; const pad = n => String(n).padStart(2, '0');
-  const groups = (cfg.groups || []).filter(g => g.members.length);
+  const groups = (!room || zone === 'room') ? (cfg.groups || []).filter(g => g.members.length) : [];
   if (groups.length){ const sec = document.createElement('section'); sec.className = 'group';
     sec.innerHTML = '<h2><em>'+pad(nr++)+'</em>SZENEN</h2><div class="scenes"></div>'; const box = sec.querySelector('.scenes');
     groups.forEach(g => box.appendChild(sceneTile(g))); m.appendChild(sec); }
-  if (cfg.octo.url && cfg.octo.key){ const g = group(pad(nr++), '3D-DRUCKER'); g.style.gridTemplateColumns = '1fr'; g.appendChild(printerTile()); m.appendChild(g.parentNode); }
-  if (lights.length){ const g = group(pad(nr++), 'LICHT', true); lights.forEach(l => g.appendChild(lightTile(l))); m.appendChild(g.parentNode); }
+  if (showPrinter){ const g = group(pad(nr++), '3D-DRUCKER'); g.style.gridTemplateColumns = '1fr'; g.appendChild(printerTile()); m.appendChild(g.parentNode); }
+  if (zLights.length){ const g = group(pad(nr++), 'LICHT', true); zLights.forEach(l => g.appendChild(lightTile(l))); m.appendChild(g.parentNode); }
   if (socks.length){ const g = group(pad(nr++), 'STECKDOSEN'); socks.forEach(s => g.appendChild(sockTile(s))); m.appendChild(g.parentNode); }
   stats();
 }
@@ -674,7 +727,9 @@ function openSettings(){
   $('#wxPlace').value = (draft.weather && draft.weather.q) || 'Schopfloch';
   $('#wxHint').textContent = draft.weather && draft.weather.label ? 'AKTUELL: ' + draft.weather.label.toUpperCase() : ''; $('#goveeHint').textContent = '';
   if (!draft.groups) draft.groups = [];
-  renderGovee(); renderBle(); renderLists(); renderGroups(); $('#bleHint').textContent = ''; $('#settings').classList.add('show');
+  if (!draft.room) draft.room = {};
+  allDevices().forEach(d => { if (!(d.key in draft.room)) draft.room[d.key] = Room.slotOf(d); });
+  renderGovee(); renderBle(); renderLists(); renderGroups(); renderSlots(); $('#bleHint').textContent = ''; $('#settings').classList.add('show');
 }
 function renderGovee(){
   const box = $('#goveeList'); box.innerHTML = '';
@@ -735,6 +790,21 @@ function renderGroups(){
       chips.appendChild(c); });
     box.appendChild(r);
   });
+}
+function renderSlots(){
+  const on = draft.roomView !== false; $('#roomOn').classList.toggle('on', on);
+  $('#roomOn').onclick = () => { draft.roomView = !on; renderSlots(); };
+  const box = $('#slotList'); box.innerHTML = '';
+  allDevices().forEach(d => {
+    const r = document.createElement('div'); r.className = 'slot';
+    r.innerHTML = '<span></span><select><option value="">Keine (nur Liste)</option></select>';
+    r.querySelector('span').textContent = d.name;
+    const sel = r.querySelector('select');
+    Object.entries(Room.SLOTS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.name; sel.appendChild(o); });
+    sel.value = draft.room[d.key] || ''; sel.onchange = () => draft.room[d.key] = sel.value;
+    box.appendChild(r);
+  });
+  if (!allDevices().length) box.innerHTML = '<div class="hint">Noch keine Geräte eingerichtet.</div>';
 }
 $('#grpAdd').onclick = () => { draft.groups.push({name:'Neue Szene', icon:'star', members:[]}); renderGroups(); };
 function renderLists(){
