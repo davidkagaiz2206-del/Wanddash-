@@ -225,6 +225,11 @@ body.panel-open .rpanel{transform:none}
 .qbtn.on{color:var(--text);border-color:color-mix(in srgb,var(--c) 60%,transparent);box-shadow:0 0 24px -8px var(--c)}
 .qbtn.on i{background:var(--c);box-shadow:0 0 10px var(--c)}
 #assignList .chip{font-size:17px;padding:14px 18px}
+.phandle{position:absolute;right:0;top:50%;transform:translateY(-50%);width:34px;height:140px;border-radius:16px 0 0 16px;border-right:0;z-index:3;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:opacity .25s}
+.phandle i{width:4px;height:16px;border-radius:2px;background:var(--dim)}
+.phandle:active{background:rgba(61,230,255,.15)}
+body.panel-open .phandle{opacity:0;pointer-events:none}
 .slot{display:grid;grid-template-columns:1fr 200px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(130,170,255,.08)}
 .slot:first-child{border-top:0}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
@@ -250,6 +255,7 @@ body.panel-open .rpanel{transform:none}
       <canvas id="room3d"></canvas>
       <div class="zbar"><button class="glass" id="zback">‹</button><div id="zname">Zimmer</div><div id="zquick"></div></div>
       <div class="zchips"><button class="zchip glass on" data-z="room">Zimmer</button><button class="zchip glass" data-z="desk">Schreibtisch</button><button class="zchip glass" data-z="shelf">Regal &amp; Laser</button><button class="zchip glass" data-z="door">Tür</button></div>
+      <button class="phandle glass" id="phandle"><i></i><i></i><i></i></button>
       <div class="rpanel glass"><div class="ph"><b id="ptitle">GERÄTE</b><button id="pclose">×</button></div><div id="pbody"></div><button class="add" id="padd" style="margin:0 20px 14px;text-align:left">+ Gerät hierher holen</button></div>
       <div class="sheet" id="assign" style="position:absolute;align-items:center;z-index:6"><div class="panel glass" style="border-radius:24px;width:min(640px,92%)"><h3><span id="assignTitle"></span><button onclick="document.querySelector('#assign').classList.remove('show')">FERTIG</button></h3><div class="chips" id="assignList"></div></div></div>
     </div>
@@ -735,7 +741,7 @@ function openSettings(){
   $('#wxHint').textContent = draft.weather && draft.weather.label ? 'AKTUELL: ' + draft.weather.label.toUpperCase() : ''; $('#goveeHint').textContent = '';
   if (!draft.groups) draft.groups = [];
   if (!draft.room) draft.room = {};
-  allDevices().forEach(d => { if (!(d.key in draft.room)) draft.room[d.key] = Room.slotOf(d); });
+  allDevices().forEach(d => { const g = Room.slotOf(d); if (!draft.room[d.key] || !Room.SLOTS[draft.room[d.key]] && draft.room[d.key] !== 'none') draft.room[d.key] = g || 'none'; });
   renderGovee(); renderBle(); renderLists(); renderGroups(); renderSlots(); $('#bleHint').textContent = ''; $('#settings').classList.add('show');
 }
 function renderGovee(){
@@ -804,11 +810,11 @@ function renderSlots(){
   const box = $('#slotList'); box.innerHTML = '';
   allDevices().forEach(d => {
     const r = document.createElement('div'); r.className = 'slot';
-    r.innerHTML = '<span></span><select><option value="">Keine (nur Liste)</option></select>';
+    r.innerHTML = '<span></span><select><option value="none">Keine (nur Liste)</option></select>';
     r.querySelector('span').textContent = d.name;
     const sel = r.querySelector('select');
     Object.entries(Room.SLOTS).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.name; sel.appendChild(o); });
-    sel.value = draft.room[d.key] || ''; sel.onchange = () => draft.room[d.key] = sel.value;
+    sel.value = draft.room[d.key] || 'none'; sel.onchange = () => draft.room[d.key] = sel.value;
     box.appendChild(r);
   });
   if (!allDevices().length) box.innerHTML = '<div class="hint">Noch keine Geräte eingerichtet.</div>';

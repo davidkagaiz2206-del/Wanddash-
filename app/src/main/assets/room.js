@@ -14,6 +14,7 @@ const SLOTS = {
   solder:    {name:'Lötstation',   zone:'desk'},
   hotair:    {name:'Heißluft (Skottel)', zone:'desk'},
   pc:        {name:'PC',           zone:'desk'},
+  usb:       {name:'USB',          zone:'desk'},
   laser:     {name:'Laser',        zone:'shelf'}
 };
 const ZONES = {
@@ -25,7 +26,7 @@ const ZONES = {
 const GUESS = [
   [/tür|tuer|door|bett|bed/, 'door_led'], [/decke|ceiling/, 'ceiling'], [/schreibtisch|tisch|desk/, 'desk_led'], [/regal|kallax|shelf/, 'shelf_led'],
   [/drucker|printer|3d/, 'printer'], [/trock|dryer|filament|sunlu/, 'dryer'], [/skottel|föhn|foehn|heißluft|heissluft|hot ?air/, 'hotair'], [/löt|loet|solder/, 'solder'],
-  [/\bpc\b|rechner|computer/, 'pc'], [/laser|xtool/, 'laser']
+  [/\bpc\b|rechner|computer/, 'pc'], [/usb/, 'usb'], [/laser|xtool/, 'laser']
 ];
 
 let renderer, scene, camera, canvas, wrap, raf = 0, ready = false, failed = false;
@@ -37,7 +38,9 @@ const slotParts = {};       // slot -> {mats:[...], halos:[...], light}
 const OFF = new THREE.Color('#1d2333');
 
 function slotOf(d){
-  if (cfg.room && d.key in cfg.room){ const v = cfg.room[d.key]; return SLOTS[v] ? v : ''; }
+  // 'none' = deliberately nowhere; empty/unknown = guess from the name
+  if (cfg.room && cfg.room[d.key] === 'none') return '';
+  if (cfg.room && SLOTS[cfg.room[d.key]]) return cfg.room[d.key];
   const n = (d.name || '').toLowerCase();
   for (const [re, s] of GUESS) if (re.test(n)) return s;
   return '';
@@ -130,6 +133,7 @@ function build(){
   const stand = box(.05, .2, .05, mDark, 1.16, .76, .25);
   const kb = box(.42, .02, .14, mDark, .9, .76, .6);
   zoneHit('desk', [mon1, mon1s, mon2, mon2s, stand, kb]);
+  const usb = box(.16, .04, .08, M('#2a2f40'), 1.42, .76, .58); device('usb', [usb]);
   // soldering station under the mini shelf, hot air station (Skottel) on top of it
   const solder = box(.18, .13, .16, M('#1e3e58'), .4, .76, .24); device('solder', [solder]);
   const hotair = box(.2, .15, .17, M('#2b2f3a'), .39, 1.05, .22), hotairGun = box(.04, .14, .04, M('#d8dbe6'), .61, 1.05, .3);
@@ -198,7 +202,7 @@ function build(){
   [['ceiling', 1.2, 2.2, 1.4, 5], ['door_led', .6, .95, 1.2, 3.2], ['desk_led', 1.05, 1.3, .45, 2.2], ['shelf_led', 2.1, 1.0, 1.7, 3.2]].forEach(([s, x, y, z, dist]) => {
     const l = new THREE.PointLight('#ffffff', 0, dist, 1.4); l.position.set(x, y, z); scene.add(l); part(s).light = l; });
   // status dots on devices
-  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], pc:[pcX + .12, 1.28, .3], laser:[KX + .2, 1.07, 1.32]})
+  Object.entries({printer:[1.05, 2.13, .22], dryer:[.62, 1.78, .22], solder:[.49, .9, .41], hotair:[.49, 1.21, .40], pc:[pcX + .12, 1.28, .3], usb:[1.5, .82, .62], laser:[KX + .2, 1.07, 1.32]})
     .forEach(([s, [x, y, z]]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(.025, 10, 8), new THREE.MeshBasicMaterial({color:OFF.clone()}));
       m.position.set(x, y, z); scene.add(m); part(s).mats.push(m.material); m.userData.slot = s; pick.push(m); });
 }
@@ -249,7 +253,7 @@ function assign(slot){
   const sh = $('#assign'); $('#assignTitle').textContent = SLOTS[slot].name + ': welches Gerät?';
   const list = $('#assignList'); list.innerHTML = '';
   devs.forEach(d => { const c = document.createElement('button'); c.className = 'chip' + (slotOf(d) === slot ? ' on' : ''); c.textContent = d.name;
-    c.onclick = () => { cfg.room = cfg.room || {}; cfg.room[d.key] = slotOf(d) === slot ? '' : slot; saveCfg(); sh.classList.remove('show'); render(); };
+    c.onclick = () => { cfg.room = cfg.room || {}; cfg.room[d.key] = slotOf(d) === slot ? 'none' : slot; saveCfg(); sh.classList.remove('show'); render(); };
     list.appendChild(c); });
   sh.classList.add('show');
 }
@@ -277,7 +281,7 @@ function goZone(z){
     p1:new THREE.Vector3(...Z.pos), l1:new THREE.Vector3(...Z.look), f1:Z.fov};
   document.querySelectorAll('.zchip').forEach(c => c.classList.toggle('on', c.dataset.z === z));
   $('#zname').textContent = Z.name; $('#zback').style.visibility = z === 'room' ? 'hidden' : 'visible';
-  openPanel(true); if (typeof render === 'function') render(); draw();
+  openPanel(false); if (typeof render === 'function') render(); draw();
 }
 function resize(){
   if (!ready) return; const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return;
@@ -294,7 +298,7 @@ function onTap(ev){
   // zoomed in: only things of this view react, everything else is ignored (also when it is in front)
   const hit = ray.intersectObjects(pick, false).find(h => shown(h.object) && (zone === 'room' || zoneOf(h.object) === zone));
   if (!hit && zone !== 'room') return;
-  if (!hit){ if (zone !== 'room') goZone('room'); else openPanel(!document.body.classList.contains('panel-open')); return; }
+  if (!hit) return;
   const u = hit.object.userData;
   const z = u.slot ? SLOTS[u.slot].zone : u.zone;
   // overview: a tap on something at the desk, shelf or door zooms there first
@@ -302,14 +306,12 @@ function onTap(ev){
   // zoomed in: things that belong to another view do nothing here
   if (zone !== 'room' && z !== zone) return;
   if (u.slot){
-    if (u.slot === 'printer' && cfg.octo && cfg.octo.url){ openPanel(true); return; }
     const devs = allDevices().filter(d => slotOf(d) === u.slot);
     if (!devs.length){ assign(u.slot); return; }
     const want = devs.some(d => !st[d.key]?.on);
     Promise.all(devs.filter(d => !!st[d.key]?.on !== want).map(toggle));
     return;
   }
-  openPanel(true);
 }
 
 function openPanel(open){
@@ -339,6 +341,7 @@ window.Room = {
     document.querySelectorAll('.zchip').forEach(c => c.onclick = () => goZone(c.dataset.z));
     $('#zback').onclick = () => goZone('room');
     $('#pclose').onclick = () => openPanel(false);
+    $('#phandle').onclick = () => openPanel(true);
     resize(); sync();
   },
   sync, resize, goZone, openPanel
