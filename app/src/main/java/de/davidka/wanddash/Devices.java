@@ -107,6 +107,14 @@ public class Devices {
                 }
                 return r.toString();
             }
+            case "octo.state":
+                return Octo.state(a.has("octo") ? new JSONObject(cfg.toString()).put("octo", a.getJSONObject("octo")) : cfg).toString();
+            case "octo.job":
+                Octo.job(cfg, a.getString("cmd"));
+                return "{}";
+            case "octo.connect":
+                Octo.connect(cfg);
+                return "{}";
             case "ble.scan":
                 return ble.scan(8000).toString();
             case "ble.set":

@@ -170,6 +170,34 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
 .batt.low .fill{background:var(--err);box-shadow:0 0 6px var(--err)}
 .batt.low{color:var(--err)}
 .batt .bolt{color:var(--cyan);font-size:13px}
+/* 3D printer */
+.printer{--c:var(--cyan);min-height:0;gap:18px}
+.printer.paused{--c:#FFB547}
+.printer.done{--c:#5CF2A0}
+.printer .pinfo{display:flex;align-items:center;gap:16px;min-width:0}
+.printer .pinfo .name{margin-top:0}
+.printer .file{font-family:JB;font-size:13px;color:var(--dim);letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px;max-width:520px}
+.pbar{height:14px;border-radius:7px;background:rgba(120,160,255,.08);border:1px solid rgba(130,170,255,.10);overflow:hidden}
+.pbar i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 45%,transparent),var(--c));box-shadow:0 0 16px var(--c);transition:width .6s}
+.pnums{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}
+.pnums .big{font-size:54px;font-weight:300;letter-spacing:-2px;line-height:.9}
+.pnums .big small{font-size:24px;color:var(--dim);letter-spacing:0;margin-left:2px}
+.pnum span{display:block;font-family:JB;font-size:11px;letter-spacing:1.6px;color:var(--dim);margin-bottom:5px}
+.pnum b{font-family:JB;font-weight:500;font-size:20px}
+.pnum b i{font-style:normal;color:var(--faint);font-size:15px}
+.pnums .sp{flex:1}
+.printer .switch,.tile.on.printer .switch{background:rgba(120,160,255,.10);border:1px solid var(--edge)}
+.printer .switch::after,.tile.on.printer .switch::after{transform:none;background:#8C97B2}
+.printer .switch.sw-on{background:linear-gradient(90deg,var(--cyan),var(--violet));border-color:transparent}
+.printer .switch.sw-on::after{transform:translateX(26px);background:#fff}
+.pbtns{display:flex;gap:12px;flex-wrap:wrap}
+.pbtn{display:flex;align-items:center;gap:10px;padding:14px 20px;border-radius:14px;font-size:17px;background:rgba(120,160,255,.07);border:1px solid var(--edge)}
+.pbtn svg{width:20px;height:20px}
+.pbtn:active{transform:scale(.97)}
+.pbtn.warn{color:#FFC2CC;border-color:rgba(255,107,129,.35)}
+.pbtn.arm{background:rgba(255,107,129,.25);border-color:var(--err);color:#fff;box-shadow:0 0 20px -6px var(--err)}
+.pbtn.pri{color:var(--c);border-color:color-mix(in srgb,var(--c) 45%,transparent)}
+.pbtn[disabled]{opacity:.4}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
   border:1px solid rgba(255,107,129,.4);padding:14px 22px;border-radius:14px;font-size:16px;transition:transform .3s;z-index:30;max-width:80%}
 .toast.show{transform:translateX(-50%) translateY(0)}
@@ -244,6 +272,16 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
     </div>
 
     <div class="card glass">
+      <h2>3D-Drucker (OctoPrint)</h2>
+      <p>IP Adresse vom Raspberry Pi und ein API Key aus OctoPrint (Schraubenschlüssel → Application Keys → Name "WandDash" → Generate). Nimm die IP, nicht octopi.local, das kann das Tablet oft nicht auflösen.</p>
+      <div class="f"><div><label>IP Adresse</label><input id="octoUrl" inputmode="url" autocomplete="off" spellcheck="false" placeholder="192.168.0.60"></div>
+      <div><label>API Key</label><input id="octoKey" autocomplete="off" spellcheck="false"></div></div>
+      <div class="f"><div><label>Steckdose vom Drucker (optional)</label><select id="octoPlug"></select></div><div></div></div>
+      <button class="add" id="octoTest">⚡ Verbindung testen</button>
+      <div class="hint" id="octoHint"></div>
+    </div>
+
+    <div class="card glass">
       <h2>Tapo</h2>
       <p>Login aus der Tapo App und die IP Adresse jeder Steckdose.</p>
       <div class="f"><div><label>E-Mail</label><input id="tapoUser" type="email" autocomplete="off"></div>
@@ -275,17 +313,23 @@ input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(61,2
 const $ = s => document.querySelector(s);
 const ICON = {
   bulb:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/></svg>',
+  printer:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16v4H4z"/><path d="M6 7v12M18 7v12M4 21h16"/><path d="M12 7v5"/><path d="m10 12 2 3 2-3z"/><path d="M8 18h8"/></svg>',
+  pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>',
+  stop:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
+  link:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
   plug:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6"/><path d="M15 2v6"/><path d="M6 8h12v4a6 6 0 0 1-12 0z"/><path d="M12 18v4"/></svg>'
 };
 
 /* ---------- native bridge (mock in browser for preview) ---------- */
 const N = window.Native || (() => {
   let cfg = JSON.stringify({goveeKey:'demo',tapoUser:'x',tapoPass:'y',goveeHidden:['CC'],goveeNames:{AA:'Schreibtisch LED'},
-    tapo:[{name:'3D-Drucker',ip:'192.168.0.40'},{name:'Laser',ip:'192.168.0.41'}],
+    tapo:[{name:'3D-Drucker',ip:'192.168.0.40'},{name:'Laser',ip:'192.168.0.41'}],octo:{url:'192.168.0.60',key:'demo',plug:'tapo:192.168.0.40'},
     tuya:{id:'a',key:'0123456789abcdef',ip:'192.168.0.50',version:'3.3',outlets:[{name:'Monitor',dp:1},{name:'Boxen',dp:2}]}});
   const fake = {'govee.list':[{sku:'H6199',device:'AA',name:'H6199',caps:['powerSwitch','brightness','colorRgb','colorTemperatureK']},
       {sku:'H6061',device:'BB',name:'LED Wand',caps:['powerSwitch','brightness','colorRgb']},{sku:'H6008',device:'CC',name:'Zimmer Schwester',caps:['powerSwitch','brightness','colorRgb']}],
-    'tapo.get':{on:true},'tuya.get':{'1':true,'2':false}};
+    'tapo.get':{on:true},'tuya.get':{'1':true,'2':false},
+    'octo.state':{connected:true,connection:'Printing',state:'Printing',file:'benchy_0.2mm_PLA.gcode',pct:42.7,printTime:1860,left:2490,tool:204.6,toolTarget:205,bed:60.1,bedTarget:60}};
   let n = 0;
   return {getConfig:()=>cfg, saveConfig:c=>{cfg=c},
     call:(id,a)=>setTimeout(()=>window.__cb(id,true,JSON.stringify(a==='govee.state'?(n++%2?{powerSwitch:1,brightness:80,colorRgb:0xB04DFF}:{powerSwitch:1,brightness:55,colorRgb:0x2FD4FF}):(fake[a]||{}))),200)};
@@ -298,7 +342,7 @@ const call = (action, args = {}) => new Promise((res, rej) => {
 
 let cfg = {};
 function norm(c){ c.tapo = c.tapo || []; c.tuya = c.tuya || {outlets:[]}; c.tuya.outlets = c.tuya.outlets || [];
-  c.goveeHidden = c.goveeHidden || []; c.ble = c.ble || []; c.groups = c.groups || null; c.goveeNames = c.goveeNames || {}; return c; }
+  c.goveeHidden = c.goveeHidden || []; c.ble = c.ble || []; c.groups = c.groups || null; c.goveeNames = c.goveeNames || {}; c.octo = c.octo || {}; return c; }
 function loadCfg(){ try { cfg = JSON.parse(N.getConfig() || '{}'); } catch(e){ cfg = {}; } norm(cfg); }
 function saveCfg(){ N.saveConfig(JSON.stringify(cfg)); }
 
@@ -337,7 +381,7 @@ function render(){
   if (editing) return;
   const m = $('#main'); m.innerHTML = '';
   const socks = sockets();
-  if (!lights.length && !socks.length){
+  if (!lights.length && !socks.length && !cfg.octo.url){
     m.innerHTML = '<div class="empty">Noch keine Geräte eingerichtet. Trag in den Einstellungen deinen Govee API Key, deine Tapo Steckdosen und die Steckdosenleiste ein.<br><button class="bigbtn glass" onclick="openSettings()">Einstellungen öffnen</button></div>';
     stats(); return;
   }
@@ -347,6 +391,7 @@ function render(){
   if (groups.length){ const sec = document.createElement('section'); sec.className = 'group';
     sec.innerHTML = '<h2><em>'+pad(nr++)+'</em>SZENEN</h2><div class="scenes"></div>'; const box = sec.querySelector('.scenes');
     groups.forEach(g => box.appendChild(sceneTile(g))); m.appendChild(sec); }
+  if (cfg.octo.url && cfg.octo.key){ const g = group(pad(nr++), '3D-DRUCKER'); g.style.gridTemplateColumns = '1fr'; g.appendChild(printerTile()); m.appendChild(g.parentNode); }
   if (lights.length){ const g = group(pad(nr++), 'LICHT', true); lights.forEach(l => g.appendChild(lightTile(l))); m.appendChild(g.parentNode); }
   if (socks.length){ const g = group(pad(nr++), 'STECKDOSEN'); socks.forEach(s => g.appendChild(sockTile(s))); m.appendChild(g.parentNode); }
   stats();
@@ -452,6 +497,7 @@ function stats(){
 /* ---------- actions ---------- */
 async function toggle(d){
   const s = st[d.key] = st[d.key] || {}; const want = !s.on;
+  if (!want && d.key === cfg.octo.plug && !printerMayPowerOff()) return;
   s.on = want; s.busy = true; s.err = null; render();
   try {
     if (d.kind === 'govee') await call('govee.control', {sku:d.sku, device:d.device, type:'devices.capabilities.on_off', instance:'powerSwitch', value: want ? 1 : 0});
@@ -517,6 +563,89 @@ async function pollLocal(){
   await Promise.all(jobs); render();
 }
 
+/* ---------- 3D printer (OctoPrint) ---------- */
+let pr = {}; let cancelArmed = 0; let hotArmed = 0;
+const PR_ACTIVE = /^(Printing|Pausing|Paused|Cancelling|Finishing|Resuming|Starting)/;
+function printerPlug(){ return sockets().find(s => s.key === cfg.octo.plug); }
+function printerMayPowerOff(){
+  if (pr.state && PR_ACTIVE.test(pr.state)){ toast('Drucker druckt gerade, Strom bleibt an. Erst abbrechen.'); return false; }
+  if (pr.tool > 50 && Date.now() - hotArmed > 4000){ hotArmed = Date.now();
+    toast('Düse noch ' + Math.round(pr.tool) + '°, bitte abkühlen lassen. Zum Erzwingen nochmal tippen.'); return false; }
+  return true;
+}
+function fmtDur(sec){ if (sec == null) return '--'; sec = Math.max(0, Math.round(sec)); const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60);
+  return h ? h + 'h ' + String(m).padStart(2, '0') + 'm' : m + ' min'; }
+function prStatus(){
+  if (pr.err) return [pr.err.toUpperCase(), 'err'];
+  if (pr.connected == null) return ['VERBINDE', ''];
+  if (!pr.connected){ const p = printerPlug(); return [p && st[p.key] && st[p.key].on === false ? 'AUS' : 'NICHT VERBUNDEN', '']; }
+  const s = pr.state || '';
+  if (/^Printing/.test(s)) return ['DRUCKT', 'on'];
+  if (/^Pausing/.test(s)) return ['PAUSIERT GLEICH', 'on paused'];
+  if (/^Paused/.test(s)) return ['PAUSIERT', 'on paused'];
+  if (/^Cancelling/.test(s)) return ['BRICHT AB', 'on paused'];
+  if (/^(Finishing|Starting|Resuming)/.test(s)) return [s.toUpperCase(), 'on'];
+  if (/^Error/.test(s)) return ['FEHLER', 'err'];
+  if (pr.file && pr.pct >= 100) return ['FERTIG', 'on done'];
+  return ['BEREIT', ''];
+}
+function printerTile(){
+  const [label, cls] = prStatus(); const plug = printerPlug(); const ps = plug ? (st[plug.key] || {}) : null;
+  const active = pr.state && PR_ACTIVE.test(pr.state); const paused = /^Paus/.test(pr.state || '');
+  const showJob = pr.connected && pr.file && (active || pr.pct >= 100);
+  const t = document.createElement('div'); t.className = 'tile printer glass ' + cls;
+  const temp = (a, b) => a == null ? '--' : Math.round(a) + '°' + (b ? '<i> / ' + Math.round(b) + '°</i>' : '');
+  const eta = pr.left != null && active ? new Date(Date.now() + pr.left * 1000).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : null;
+  t.innerHTML =
+    '<div class="top"><div class="pinfo"><div class="ico">'+ICON.printer+'</div><div style="min-width:0"><div class="name"></div><div class="state"></div><div class="file"></div></div></div>'+
+    (plug ? '<button class="switch'+(ps.on ? ' sw-on' : '')+'"></button>' : '')+'</div>'+
+    (showJob ? '<div class="pbar"><i style="width:'+Math.min(100, pr.pct || 0).toFixed(1)+'%"></i></div>' : '')+
+    '<div class="pnums">'+
+      (showJob ? '<div class="big">'+Math.floor(pr.pct || 0)+'<small>%</small></div>'+
+        '<div class="pnum"><span>REST</span><b>'+fmtDur(pr.left)+'</b></div>'+
+        (eta ? '<div class="pnum"><span>FERTIG UM</span><b>'+eta+'</b></div>' : '') : '')+
+      (pr.connected ? '<div class="pnum"><span>DÜSE</span><b>'+temp(pr.tool, pr.toolTarget)+'</b></div><div class="pnum"><span>BETT</span><b>'+temp(pr.bed, pr.bedTarget)+'</b></div>' : '')+
+      '<div class="sp"></div><div class="pbtns"></div></div>';
+  t.querySelector('.name').textContent = plug ? plug.name : '3D-Drucker';
+  t.querySelector('.state').textContent = label;
+  t.querySelector('.file').textContent = showJob ? pr.file : '';
+  if (plug){ const sw = t.querySelector('.switch');
+    sw.onclick = async () => { const wasOn = !!ps.on; await toggle(plug); if (!wasOn && st[plug.key] && st[plug.key].on) autoConnect(); }; }
+  const btns = t.querySelector('.pbtns');
+  const btn = (html, cl, fn) => { const b = document.createElement('button'); b.className = 'pbtn ' + cl; b.innerHTML = html; b.onclick = fn; btns.appendChild(b); return b; };
+  if (pr.connected && active && !/^Cancelling/.test(pr.state)){
+    if (paused) btn(ICON.play + 'Weiter', 'pri', () => prJob('resume'));
+    else btn(ICON.pause + 'Pause', 'pri', () => prJob('pause'));
+    const armed = Date.now() - cancelArmed < 4000;
+    btn(ICON.stop + (armed ? 'Wirklich abbrechen?' : 'Abbrechen'), 'warn' + (armed ? ' arm' : ''), () => {
+      if (Date.now() - cancelArmed < 4000){ cancelArmed = 0; prJob('cancel'); }
+      else { cancelArmed = Date.now(); render(); setTimeout(render, 4100); } });
+  } else if (pr.connected === false && !pr.err && (!plug || ps.on)){
+    btn(ICON.link + 'Verbinden', 'pri', async () => { try { await call('octo.connect'); toast('Verbinde mit Drucker ...'); setTimeout(pollOcto, 3000); } catch(e){ toast(e.message); } });
+  }
+  return t;
+}
+async function prJob(cmd){
+  try { await call('octo.job', {cmd}); } catch(e){ toast(e.message); }
+  setTimeout(pollOcto, 800);
+}
+async function autoConnect(){
+  for (let i = 0; i < 6; i++){
+    await new Promise(r => setTimeout(r, 5000));
+    await pollOcto(); if (pr.connected) return;
+    try { await call('octo.connect'); } catch(e){}
+  }
+}
+let octoBusy = false;
+async function pollOcto(){
+  if (!cfg.octo.url || !cfg.octo.key || octoBusy) return;
+  octoBusy = true;
+  try { const r = await call('octo.state'); pr = r; }
+  catch(e){ pr = {err: /API Key/.test(e.message) ? 'Key falsch' : 'Offline'}; }
+  octoBusy = false;
+  if (!editing && !$('#settings').classList.contains('show')) render();
+}
+
 /* ---------- color sheet ---------- */
 let sheetLight = null;
 const PRESETS = [0, 20, 40, 60, 120, 175, 200, 260, 300].map(hsv);
@@ -538,6 +667,10 @@ function openSettings(){
   $('#goveeKey').value = draft.goveeKey || ''; $('#tapoUser').value = draft.tapoUser || ''; $('#tapoPass').value = draft.tapoPass || '';
   $('#tuyaId').value = draft.tuya.id || ''; $('#tuyaAccess').value = draft.tuya.accessId || ''; $('#tuyaSecret').value = draft.tuya.secret || ''; $('#tuyaHint').textContent = ''; $('#tuyaKey').value = draft.tuya.key || ''; $('#tuyaIp').value = draft.tuya.ip || '';
   $('#tuyaVer').value = draft.tuya.version || 'auto';
+  $('#octoUrl').value = draft.octo.url || ''; $('#octoKey').value = draft.octo.key || ''; $('#octoHint').textContent = '';
+  const op = $('#octoPlug'); op.innerHTML = '<option value="">Keine</option>';
+  sockets().forEach(s => { const o = document.createElement('option'); o.value = s.key; o.textContent = s.name; op.appendChild(o); });
+  op.value = draft.octo.plug || '';
   $('#wxPlace').value = (draft.weather && draft.weather.q) || 'Schopfloch';
   $('#wxHint').textContent = draft.weather && draft.weather.label ? 'AKTUELL: ' + draft.weather.label.toUpperCase() : ''; $('#goveeHint').textContent = '';
   if (!draft.groups) draft.groups = [];
@@ -644,11 +777,19 @@ $('#save').onclick = async () => {
   draft.tuya.id = $('#tuyaId').value.trim(); draft.tuya.accessId = $('#tuyaAccess').value.trim(); draft.tuya.secret = $('#tuyaSecret').value.trim(); draft.tuya.key = $('#tuyaKey').value.trim();
   draft.tuya.ip = $('#tuyaIp').value.trim(); draft.tuya.version = $('#tuyaVer').value;
   draft.tapo = draft.tapo.filter(t => t.ip);
+  draft.octo = {url: $('#octoUrl').value.trim(), key: $('#octoKey').value.trim(), plug: $('#octoPlug').value};
   const place = $('#wxPlace').value.trim() || 'Schopfloch';
   if (!draft.weather || draft.weather.q !== place) draft.weather = {q: place};
   cfg = draft; saveCfg(); buildLights(); loadWeather();
   $('#settings').classList.remove('show');
-  render(); await Promise.all([pollGovee(), pollLocal()]);
+  render(); await Promise.all([pollGovee(), pollLocal(), pollOcto()]);
+};
+$('#octoTest').onclick = async () => {
+  const h = $('#octoHint'); h.style.color = ''; h.textContent = 'TESTE ...';
+  try { const r = await call('octo.state', {octo:{url:$('#octoUrl').value.trim(), key:$('#octoKey').value.trim()}});
+    h.textContent = r.connected ? 'VERBUNDEN · DRUCKER: ' + (r.state || r.connection).toUpperCase() + (r.tool != null ? ' · DÜSE ' + Math.round(r.tool) + '°' : '')
+      : 'OCTOPRINT OK · DRUCKER NICHT VERBUNDEN (AUS ODER USB)';
+  } catch(e){ h.style.color = 'var(--err)'; h.textContent = e.message.toUpperCase(); }
 };
 window.onBack = () => { if ($('#settings').classList.contains('show')) $('#settings').classList.remove('show'); else closeSheet(); };
 
@@ -725,11 +866,12 @@ function tick(){ const d = new Date();
   $('#time').textContent = d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
   $('#sec').textContent = String(d.getSeconds()).padStart(2, '0');
   $('#date').textContent = d.toLocaleDateString('de-DE', {weekday:'long', day:'numeric', month:'long'}); }
-async function refreshAll(){ await loadLights(); render(); await Promise.all([pollGovee(), pollLocal()]); }
+async function refreshAll(){ await loadLights(); render(); await Promise.all([pollGovee(), pollLocal(), pollOcto()]); }
 tick(); setInterval(tick, 1000);
 loadCfg(); buildLights(); render(); refreshAll();
 setInterval(pollLocal, 15000);
 setInterval(pollGovee, 60000);
+setInterval(pollOcto, 5000);
 loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
 battery(); setInterval(battery, 60 * 1000);
 if (window.Native) { setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 3 * 3600 * 1000); }
