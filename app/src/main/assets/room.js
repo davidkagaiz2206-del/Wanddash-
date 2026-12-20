@@ -307,6 +307,7 @@ function onTap(ev){
   // zoomed in: things that belong to another view do nothing here
   if (zone !== 'room' && z !== zone) return;
   if (u.slot){
+    if (u.slot === 'printer' && cfg.octo && cfg.octo.url && cfg.octo.key && typeof openPrinterCam === 'function'){ openPrinterCam(); return; }
     const devs = allDevices().filter(d => slotOf(d) === u.slot);
     if (!devs.length){ assign(u.slot); return; }
     const want = devs.some(d => !st[d.key]?.on);

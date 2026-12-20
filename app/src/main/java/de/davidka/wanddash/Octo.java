@@ -107,6 +107,20 @@ public class Octo {
         if ((int) r[0] >= 400) throw new Exception("OctoPrint Fehler " + r[0]);
     }
 
+    /** Webcam stream URL from OctoPrint's settings (absolute). */
+    public static JSONObject webcam(JSONObject cfg) throws Exception {
+        String stream = "/webcam/?action=stream";
+        try {
+            Object[] r = http(cfg, "GET", "/api/settings", null);
+            if ((int) r[0] == 200) {
+                JSONObject w = new JSONObject((String) r[1]).optJSONObject("webcam");
+                if (w != null && !w.optString("streamUrl", "").isEmpty()) stream = w.optString("streamUrl");
+            }
+        } catch (Exception ignored) { }
+        if (!stream.startsWith("http")) stream = base(cfg) + (stream.startsWith("/") ? "" : "/") + stream;
+        return new JSONObject().put("stream", stream);
+    }
+
     public static void connect(JSONObject cfg) throws Exception {
         JSONObject body = new JSONObject().put("command", "connect").put("autoconnect", true);
         Object[] r = http(cfg, "POST", "/api/connection", body);

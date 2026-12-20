@@ -254,6 +254,11 @@ body.panel-open .phandle{opacity:0;pointer-events:none}
 .errrow i{width:10px;height:10px;border-radius:50%;background:var(--err);box-shadow:0 0 10px var(--err)}
 .errrow b{font-weight:500;font-size:18px}
 .errrow span{font-family:JB;font-size:13px;color:var(--dim)}
+.camwrap{display:grid;grid-template-columns:1fr 380px;gap:20px;align-items:start}
+.cam{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:16/9}
+.cam img{width:100%;height:100%;object-fit:contain;display:block}
+.camerr{position:absolute;inset:0;display:grid;place-items:center;font-family:JB;font-size:14px;letter-spacing:1.5px;color:var(--dim);text-align:center;padding:20px}
+#camtile .printer .pnums .big{font-size:44px}
 .slot{display:grid;grid-template-columns:1fr 200px;gap:12px;align-items:center;padding:8px 0;border-top:1px solid rgba(130,170,255,.08)}
 .slot:first-child{border-top:0}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(140px);background:rgba(60,14,28,.9);color:#FFC2CC;
@@ -382,6 +387,8 @@ body.panel-open .phandle{opacity:0;pointer-events:none}
   </div>
 </div>
 <div class="ov" id="wxov"><div class="ovp glass"><h3><span id="wxovt">Wetter</span><button data-close>FERTIG</button></h3><div id="wxovb">Lade ...</div></div></div>
+<div class="ov" id="camov"><div class="ovp glass" style="width:min(1180px,96%);padding:22px 24px"><h3><span>3D-Drucker</span><button data-close>FERTIG</button></h3>
+  <div class="camwrap"><div class="cam"><img id="camimg" alt=""><div class="camerr" id="camerr">Kamera lädt ...</div></div><div id="camtile"></div></div></div></div>
 <div class="ov" id="stov"><div class="ovp glass" style="width:min(640px,92%)"><h3><span>Status</span><button data-close>FERTIG</button></h3><div id="stovb"></div></div></div>
 <div class="toast" id="toast"></div>
 <div class="batt" id="batt" style="display:none"><span class="bolt" id="bolt"></span><div class="cell"><div class="fill" id="bfill"></div></div><span id="bpct"></span></div>
@@ -407,6 +414,7 @@ const N = window.Native || (() => {
     tuya:{id:'a',key:'0123456789abcdef',ip:'192.168.0.50',version:'3.3',outlets:[{name:'Monitor',dp:1},{name:'Boxen',dp:2}]}});
   const fake = {'govee.list':[{sku:'H6199',device:'AA',name:'H6199',caps:['powerSwitch','brightness','colorRgb','colorTemperatureK']},
       {sku:'H6061',device:'BB',name:'LED Wand',caps:['powerSwitch','brightness','colorRgb']},{sku:'H6008',device:'CC',name:'Zimmer Schwester',caps:['powerSwitch','brightness','colorRgb']}],
+    'octo.webcam':{stream:'cam_test.jpg'},
     'tapo.get':{on:true},'tuya.get':{'1':true,'2':false},
     'octo.state':{connected:true,connection:'Printing',state:'Printing',file:'benchy_0.2mm_PLA.gcode',pct:42.7,printTime:1860,left:2490,tool:204.6,toolTarget:205,bed:60.1,bedTarget:60}};
   let n = 0;
@@ -735,6 +743,7 @@ async function pollOcto(){
   try { const r = await call('octo.state'); pr = r; }
   catch(e){ pr = {err: /API Key/.test(e.message) ? 'Key falsch' : 'Offline'}; }
   octoBusy = false;
+  if (camOpen()) camTile();
   if (!editing && !$('#settings').classList.contains('show')) render();
 }
 
@@ -906,7 +915,7 @@ $('#octoTest').onclick = async () => {
       : 'OCTOPRINT OK · DRUCKER NICHT VERBUNDEN (AUS ODER USB)';
   } catch(e){ h.style.color = 'var(--err)'; h.textContent = e.message.toUpperCase(); }
 };
-window.onBack = () => { const ov = document.querySelector('.ov.show'); if (ov){ ov.classList.remove('show'); return; } if ($('#settings').classList.contains('show')) $('#settings').classList.remove('show'); else closeSheet(); };
+window.onBack = () => { const ov = document.querySelector('.ov.show'); if (ov){ ov.classList.remove('show'); if (ov.id === 'camov') closePrinterCam(); return; } if ($('#settings').classList.contains('show')) $('#settings').classList.remove('show'); else closeSheet(); };
 
 /* ---------- weather (Open-Meteo, no key) ---------- */
 const WX_ICON = {
@@ -992,6 +1001,20 @@ async function openWeather(){
 }
 $('#wx').onclick = openWeather;
 
+/* ---------- printer live cam (tap on the printer in 3D) ---------- */
+function camOpen(){ return $('#camov').classList.contains('show'); }
+function camTile(){ const t = $('#camtile'); t.innerHTML = ''; t.appendChild(printerTile()); }
+async function openPrinterCam(){
+  $('#camov').classList.add('show'); camTile();
+  const img = $('#camimg'), err = $('#camerr'); err.style.display = 'grid'; err.textContent = 'KAMERA LÄDT ...';
+  img.onload = () => err.style.display = 'none';
+  img.onerror = () => { err.style.display = 'grid'; err.textContent = 'KEIN KAMERABILD · IST DIE WEBCAM AM PI?'; };
+  try { const r = await call('octo.webcam'); if (camOpen()) img.src = r.stream; }
+  catch(e){ err.textContent = e.message.toUpperCase(); }
+  pollOcto();
+}
+function closePrinterCam(){ const img = $('#camimg'); img.onerror = null; img.removeAttribute('src'); img.src = 'data:,'; }
+
 /* ---------- status details (tap on STATUS) ---------- */
 function openStatus(){
   const rows = [];
@@ -1007,7 +1030,7 @@ function openStatus(){
   $('#stov').classList.add('show');
 }
 $('#stats').onclick = e => { if (e.target.closest('.st-status')) openStatus(); };
-document.querySelectorAll('.ov').forEach(o => o.onclick = e => { if (e.target === o || e.target.hasAttribute('data-close')) o.classList.remove('show'); });
+document.querySelectorAll('.ov').forEach(o => o.onclick = e => { if (e.target === o || e.target.hasAttribute('data-close')){ o.classList.remove('show'); if (o.id === 'camov') closePrinterCam(); } });
 
 /* ---------- battery ---------- */
 function battery(){

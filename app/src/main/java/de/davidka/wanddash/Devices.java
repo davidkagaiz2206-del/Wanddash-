@@ -112,6 +112,8 @@ public class Devices {
             case "octo.job":
                 Octo.job(cfg, a.getString("cmd"));
                 return "{}";
+            case "octo.webcam":
+                return Octo.webcam(cfg).toString();
             case "octo.connect":
                 Octo.connect(cfg);
                 return "{}";
